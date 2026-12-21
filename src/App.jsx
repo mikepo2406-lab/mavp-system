@@ -248,6 +248,7 @@ const INITIAL_RESERVE_EQUIPMENT = [
     name: 'Датчик тиску пари PT-101 (резерв)',
     invNumber: 'РЗ-КВП-01',
     type: 'КВПіА',
+    category: 'Давачі',
     location: 'Котельня',
     model: 'Siemens SITRANS P200 (0–16 бар)',
     quantity: 2,
@@ -259,6 +260,7 @@ const INITIAL_RESERVE_EQUIPMENT = [
     name: 'Вентилятор охолодження частотника',
     invNumber: 'РЗ-ЕЛ-04',
     type: 'Електрочастина',
+    category: 'Інше',
     location: 'Цех №1',
     model: 'Danfoss 130B2905 (24V DC)',
     quantity: 3,
@@ -270,12 +272,21 @@ const INITIAL_RESERVE_EQUIPMENT = [
     name: 'Модуль дискретних входів DI14',
     invNumber: 'РЗ-КВП-09',
     type: 'КВПіА',
+    category: 'Модулі',
     location: 'Котельня',
     model: 'Siemens SIMATIC S7-1200',
     quantity: 1,
     condition: 'Перевірений',
     notes: 'Зберігається в антистатичному пакеті.',
   },
+];
+
+const INITIAL_RESERVE_CATEGORIES = [
+  'Контролери',
+  'Модулі',
+  'Давачі',
+  'Автоматика / Приводи',
+  'Інше',
 ];
 
 // Демо-акаунти для авторизації
@@ -326,6 +337,10 @@ export default function App() {
   const [selectedTerritory, setSelectedTerritory] = useState('Усі');
   const [territories, setTerritories] = useState(INITIAL_TERRITORIES);
   const [equipmentList, setEquipmentList] = useState(INITIAL_EQUIPMENT);
+  const [reserveCategories, setReserveCategories] = useState(INITIAL_RESERVE_CATEGORIES);
+  const [selectedReserveCategory, setSelectedReserveCategory] = useState('Усі');
+  const [isReserveCategoryModalOpen, setIsReserveCategoryModalOpen] = useState(false);
+  const [newReserveCategoryName, setNewReserveCategoryName] = useState('');
   const [reserveList, setReserveList] = useState(INITIAL_RESERVE_EQUIPMENT);
   const [tickets, setTickets] = useState(INITIAL_TICKETS);
 
@@ -400,6 +415,7 @@ export default function App() {
     name: '',
     invNumber: '',
     type: 'Електрочастина',
+    category: INITIAL_RESERVE_CATEGORIES[0],
     location: INITIAL_TERRITORIES[0].id,
     model: '',
     quantity: 1,
@@ -451,9 +467,13 @@ export default function App() {
   }, [tickets, selectedTerritory]);
 
   const visibleReserve = useMemo(() => {
-    if (selectedTerritory === 'Усі') return reserveList;
-    return reserveList.filter((item) => item.location === selectedTerritory);
-  }, [reserveList, selectedTerritory]);
+    const byTerritory =
+      selectedTerritory === 'Усі'
+        ? reserveList
+        : reserveList.filter((item) => item.location === selectedTerritory);
+    if (selectedReserveCategory === 'Усі') return byTerritory;
+    return byTerritory.filter((item) => (item.category || 'Інше') === selectedReserveCategory);
+  }, [reserveList, selectedTerritory, selectedReserveCategory]);
 
   const filteredEquipment = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -791,7 +811,6 @@ export default function App() {
   const openCreateKnowledgeModal = () => {
     if (!isAdminActive) return;
     setEditingKnowledgeId(null);
-    setKnowledgeError('');
     setNewKnowledge({
       title: '',
       category: 'Електрочастина',
@@ -800,11 +819,12 @@ export default function App() {
       pdfName: '',
       pdfDataUrl: '',
     });
+    setKnowledgeError('');
     setIsKnowledgeModalOpen(true);
   };
 
   const openEditKnowledgeModal = (item) => {
-    if (!isAdminActive) return;
+    if (!isAdminActive || !item) return;
     setSelectedKnowledge(null);
     setEditingKnowledgeId(item.id);
     setKnowledgeError('');
@@ -817,6 +837,14 @@ export default function App() {
       pdfDataUrl: item.pdfDataUrl || '',
     });
     setIsKnowledgeModalOpen(true);
+  };
+
+  const handleDeleteKnowledge = (knowledgeId) => {
+    if (!isAdminActive) return;
+    setKnowledgeBase((prev) => prev.filter((item) => item.id !== knowledgeId));
+    if (selectedKnowledge?.id === knowledgeId) {
+      setSelectedKnowledge(null);
+    }
   };
 
   const handleKnowledgePdfChange = (e) => {
@@ -881,7 +909,6 @@ export default function App() {
     }
 
     setEditingKnowledgeId(null);
-    setKnowledgeError('');
     setNewKnowledge({
       title: '',
       category: 'Електрочастина',
@@ -890,21 +917,32 @@ export default function App() {
       pdfName: '',
       pdfDataUrl: '',
     });
+    setKnowledgeError('');
     setIsKnowledgeModalOpen(false);
   };
 
-  const handleDeleteKnowledge = (itemId) => {
+  const handleCreateReserveCategory = (e) => {
+    e.preventDefault();
     if (!isAdminActive) return;
-    setKnowledgeBase((prev) => prev.filter((item) => item.id !== itemId));
-    if (selectedKnowledge?.id === itemId) {
-      setSelectedKnowledge(null);
+    const trimmed = newReserveCategoryName.trim();
+    if (!trimmed) return;
+    if (!reserveCategories.includes(trimmed)) {
+      setReserveCategories((prev) => [...prev, trimmed]);
     }
+    setSelectedReserveCategory(trimmed);
+    setNewReserveItem((prev) => ({ ...prev, category: trimmed }));
+    setNewReserveCategoryName('');
+    setIsReserveCategoryModalOpen(false);
   };
 
   const handleCreateReserveItem = (e) => {
     e.preventDefault();
     if (!isAdminActive || !newReserveItem.name.trim()) return;
     const qty = Math.max(1, Number(newReserveItem.quantity) || 1);
+    const category =
+      newReserveItem.category || selectedReserveCategory !== 'Усі'
+        ? selectedReserveCategory
+        : reserveCategories[0] || 'Інше';
     const created = {
       id: `res-${Date.now().toString().slice(-4)}`,
       name: newReserveItem.name.trim(),
@@ -912,6 +950,7 @@ export default function App() {
         newReserveItem.invNumber.trim() ||
         `РЗ-${newReserveItem.type === 'КВПіА' ? 'КВП' : 'ЕЛ'}-${Math.floor(10 + Math.random() * 89)}`,
       type: newReserveItem.type,
+      category,
       location: newReserveItem.location || territories[0]?.id || '',
       model: newReserveItem.model.trim() || 'Модель не вказана',
       quantity: qty,
@@ -923,6 +962,7 @@ export default function App() {
       name: '',
       invNumber: '',
       type: 'Електрочастина',
+      category: reserveCategories[0] || 'Інше',
       location: territories[0]?.id || '',
       model: '',
       quantity: 1,
@@ -1644,21 +1684,80 @@ export default function App() {
                 </p>
               </div>
               {canManageReserve && (
-                <button
-                  onClick={() => {
-                    setNewReserveItem((prev) => ({
-                      ...prev,
-                      location:
-                        selectedTerritory !== 'Усі' ? selectedTerritory : territories[0]?.id || '',
-                    }));
-                    setIsReserveModalOpen(true);
-                  }}
-                  className="inline-flex items-center justify-center gap-2 bg-amber-600 hover:bg-amber-700 text-white text-sm font-semibold px-4 py-2.5 rounded-xl shadow-sm transition-colors"
-                >
-                  <Plus className="w-4 h-4" />
-                  Додати в резерв
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsReserveCategoryModalOpen(true)}
+                    className="inline-flex items-center justify-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-sm font-semibold px-3.5 py-2.5 rounded-xl shadow-sm transition-colors"
+                  >
+                    <Plus className="w-4 h-4" />
+                    Новий підпункт
+                  </button>
+                  <button
+                    onClick={() => {
+                      setNewReserveItem((prev) => ({
+                        ...prev,
+                        category:
+                          selectedReserveCategory !== 'Усі'
+                            ? selectedReserveCategory
+                            : reserveCategories[0] || 'Інше',
+                        location:
+                          selectedTerritory !== 'Усі' ? selectedTerritory : territories[0]?.id || '',
+                      }));
+                      setIsReserveModalOpen(true);
+                    }}
+                    className="inline-flex items-center justify-center gap-2 bg-amber-600 hover:bg-amber-700 text-white text-sm font-semibold px-4 py-2.5 rounded-xl shadow-sm transition-colors"
+                  >
+                    <Plus className="w-4 h-4" />
+                    Додати в резерв
+                  </button>
+                </div>
               )}
+            </div>
+
+            {/* Підпункти (категорії) резерву */}
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                type="button"
+                onClick={() => setSelectedReserveCategory('Усі')}
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
+                  selectedReserveCategory === 'Усі'
+                    ? 'bg-amber-600 text-white border-amber-600'
+                    : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                }`}
+              >
+                Усі підпункти
+              </button>
+              {reserveCategories.map((cat) => {
+                const count = reserveList
+                  .filter((r) =>
+                    selectedTerritory === 'Усі' ? true : r.location === selectedTerritory
+                  )
+                  .filter((r) => (r.category || 'Інше') === cat)
+                  .reduce((sum, r) => sum + r.quantity, 0);
+                const active = selectedReserveCategory === cat;
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setSelectedReserveCategory(cat)}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
+                      active
+                        ? 'bg-amber-600 text-white border-amber-600'
+                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    <span>{cat}</span>
+                    <span
+                      className={`px-1.5 py-0.2 rounded-full text-[10px] ${
+                        active ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
+                      }`}
+                    >
+                      {count}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -1670,8 +1769,13 @@ export default function App() {
                   <div>
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <p className="text-[11px] font-bold text-amber-700">{item.invNumber}</p>
-                        <h3 className="font-bold text-slate-900 text-sm">{item.name}</h3>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <p className="text-[11px] font-bold text-amber-700">{item.invNumber}</p>
+                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
+                            {item.category || 'Інше'}
+                          </span>
+                        </div>
+                        <h3 className="font-bold text-slate-900 text-sm mt-0.5">{item.name}</h3>
                         <p className="text-xs text-slate-500 mt-0.5">{item.model}</p>
                       </div>
                       <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 shrink-0">
@@ -2136,67 +2240,44 @@ export default function App() {
                 type="submit"
                 className="px-4 py-2 text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-sm"
               >
-                Зберегти заявку
+                Створити заявку
               </button>
             </div>
           </form>
         </div>
       )}
 
-      {/* Модалка нової території */}
-      {isTerritoryModalOpen && isAdminActive && (
+      {/* Модалка створення нового підпункту резерву */}
+      {isReserveCategoryModalOpen && isAdminActive && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
           <form
-            onSubmit={handleCreateTerritory}
-            className="bg-white rounded-2xl max-w-md w-full shadow-xl border border-slate-200 overflow-hidden"
+            onSubmit={handleCreateReserveCategory}
+            className="bg-white rounded-2xl max-w-sm w-full shadow-xl border border-slate-200 overflow-hidden"
           >
             <div className="p-5 border-b border-slate-100 flex items-center justify-between">
               <h3 className="font-bold text-slate-900 flex items-center gap-2">
-                <ShieldCheck className="w-5 h-5 text-amber-600" /> Нова територія / дільниця
+                <PackageCheck className="w-5 h-5 text-amber-600" /> Новий підпункт резерву
               </h3>
               <button
                 type="button"
-                onClick={() => setIsTerritoryModalOpen(false)}
+                onClick={() => setIsReserveCategoryModalOpen(false)}
                 className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <div className="p-5 space-y-4">
+            <div className="p-5 space-y-3">
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  Назва території *
+                  Назва підпункту *
                 </label>
                 <input
                   type="text"
                   required
-                  placeholder="Наприклад: Цех №2 (Фасування)"
-                  value={newTerritory.name}
-                  onChange={(e) => setNewTerritory({ ...newTerritory, name: e.target.value })}
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">Код об’єкта</label>
-                <input
-                  type="text"
-                  placeholder="Наприклад: ТР-06"
-                  value={newTerritory.code}
-                  onChange={(e) => setNewTerritory({ ...newTerritory, code: e.target.value })}
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  Короткий опис
-                </label>
-                <textarea
-                  rows={2}
-                  placeholder="Що розташовано на цій дільниці..."
-                  value={newTerritory.description}
-                  onChange={(e) =>
-                    setNewTerritory({ ...newTerritory, description: e.target.value })
-                  }
+                  autoFocus
+                  placeholder="Наприклад: Контролери, Модулі, Давачі, Блоки живлення"
+                  value={newReserveCategoryName}
+                  onChange={(e) => setNewReserveCategoryName(e.target.value)}
                   className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
                 />
               </div>
@@ -2204,36 +2285,36 @@ export default function App() {
             <div className="p-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => setIsTerritoryModalOpen(false)}
+                onClick={() => setIsReserveCategoryModalOpen(false)}
                 className="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-200/70 rounded-xl"
               >
                 Скасувати
               </button>
               <button
                 type="submit"
-                className="px-4 py-2 text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-sm"
+                className="px-4 py-2 text-sm font-semibold bg-amber-600 hover:bg-amber-700 text-white rounded-xl shadow-sm"
               >
-                Додати територію
+                Створити
               </button>
             </div>
           </form>
         </div>
       )}
 
-      {/* Модалка нового обладнання */}
-      {isEquipmentModalOpen && isAdminActive && (
+      {/* Модалка додавання в резерв */}
+      {isReserveModalOpen && isAdminActive && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
           <form
-            onSubmit={handleCreateEquipment}
+            onSubmit={handleCreateReserveItem}
             className="bg-white rounded-2xl max-w-md w-full shadow-xl border border-slate-200 overflow-hidden"
           >
             <div className="p-5 border-b border-slate-100 flex items-center justify-between">
               <h3 className="font-bold text-slate-900 flex items-center gap-2">
-                <ShieldCheck className="w-5 h-5 text-amber-600" /> Нове обладнання
+                <PackageCheck className="w-5 h-5 text-amber-600" /> Нова позиція в резерві
               </h3>
               <button
                 type="button"
-                onClick={() => setIsEquipmentModalOpen(false)}
+                onClick={() => setIsReserveModalOpen(false)}
                 className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500"
               >
                 <X className="w-5 h-5" />
@@ -2242,99 +2323,148 @@ export default function App() {
             <div className="p-5 space-y-4">
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  Назва приладу / обладнання *
+                  Назва резервного обладнання *
                 </label>
                 <input
                   type="text"
                   required
-                  placeholder="Наприклад: Частотник вентиляції №3"
-                  value={newEquipment.name}
-                  onChange={(e) => setNewEquipment({ ...newEquipment, name: e.target.value })}
+                  placeholder="Наприклад: Автоматичний вимикач 3×63А"
+                  value={newReserveItem.name}
+                  onChange={(e) => setNewReserveItem({ ...newReserveItem, name: e.target.value })}
                   className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
                 />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">Підпункт</label>
+                  <select
+                    value={newReserveItem.category}
+                    onChange={(e) => setNewReserveItem({ ...newReserveItem, category: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white"
+                  >
+                    {reserveCategories.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {cat}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
                   <label className="block text-xs font-semibold text-slate-600 mb-1">Напрям</label>
                   <select
-                    value={newEquipment.type}
-                    onChange={(e) => setNewEquipment({ ...newEquipment, type: e.target.value })}
+                    value={newReserveItem.type}
+                    onChange={(e) => setNewReserveItem({ ...newReserveItem, type: e.target.value })}
                     className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white"
                   >
                     <option value="Електрочастина">Електрочастина</option>
                     <option value="КВПіА">КВПіА</option>
                   </select>
                 </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-600 mb-1">
-                    Інвентарний №
+                    Кількість (шт.) *
                   </label>
                   <input
-                    type="text"
-                    placeholder="ЕЛ-0501"
-                    value={newEquipment.invNumber}
+                    type="number"
+                    min={1}
+                    required
+                    value={newReserveItem.quantity}
                     onChange={(e) =>
-                      setNewEquipment({ ...newEquipment, invNumber: e.target.value })
+                      setNewReserveItem({ ...newReserveItem, quantity: Number(e.target.value) })
                     }
                     className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
                   />
                 </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    Територія
+                  </label>
+                  <select
+                    value={newReserveItem.location}
+                    onChange={(e) =>
+                      setNewReserveItem({ ...newReserveItem, location: e.target.value })
+                    }
+                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white"
+                  >
+                    {territories.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  Територія
-                </label>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Стан</label>
                 <select
-                  value={newEquipment.location}
-                  onChange={(e) => setNewEquipment({ ...newEquipment, location: e.target.value })}
+                  value={newReserveItem.condition}
+                  onChange={(e) =>
+                    setNewReserveItem({ ...newReserveItem, condition: e.target.value })
+                  }
                   className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white"
                 >
-                  {territories.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name}
-                    </option>
-                  ))}
+                  <option value="Новий">Новий</option>
+                  <option value="Перевірений">Перевірений</option>
+                  <option value="Після ремонту">Після ремонту</option>
                 </select>
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-600 mb-1">
-                    Модель / марка
+                    Модель / інвентарний код резерву
+                  </label>
+                  <div className="grid grid-cols-2 gap-3">
+                    <input
+                      type="text"
+                      placeholder="Модель..."
+                      value={newReserveItem.model}
+                      onChange={(e) =>
+                        setNewReserveItem({ ...newReserveItem, model: e.target.value })
+                      }
+                      className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
+                    />
+                    <input
+                      type="text"
+                      placeholder="РЗ-ЕЛ-12"
+                      value={newReserveItem.invNumber}
+                      onChange={(e) =>
+                        setNewReserveItem({ ...newReserveItem, invNumber: e.target.value })
+                      }
+                      className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    Примітка
                   </label>
                   <input
                     type="text"
-                    placeholder="Siemens / Danfoss..."
-                    value={newEquipment.model}
-                    onChange={(e) => setNewEquipment({ ...newEquipment, model: e.target.value })}
+                    placeholder="Де лежить або під який вузол..."
+                    value={newReserveItem.notes}
+                    onChange={(e) =>
+                      setNewReserveItem({ ...newReserveItem, notes: e.target.value })
+                    }
                     className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
                   />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">Статус</label>
-                  <select
-                    value={newEquipment.status}
-                    onChange={(e) => setNewEquipment({ ...newEquipment, status: e.target.value })}
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white"
-                  >
-                    <option value="В роботі">В роботі</option>
-                    <option value="Потребує уваги">Потребує уваги</option>
-                  </select>
                 </div>
               </div>
             </div>
             <div className="p-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => setIsEquipmentModalOpen(false)}
+                onClick={() => setIsReserveModalOpen(false)}
                 className="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-200/70 rounded-xl"
               >
                 Скасувати
               </button>
               <button
                 type="submit"
-                className="px-4 py-2 text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-sm"
+                className="px-4 py-2 text-sm font-semibold bg-amber-600 hover:bg-amber-700 text-white rounded-xl shadow-sm"
               >
-                Додати в реєстр
+                Зберегти в резерв
               </button>
             </div>
           </form>
@@ -2548,154 +2678,6 @@ export default function App() {
                 className="px-4 py-2 text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-sm"
               >
                 {editingKnowledgeId ? 'Зберегти зміни' : 'Зберегти статтю'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {/* Модалка додавання в резерв */}
-      {isReserveModalOpen && isAdminActive && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <form
-            onSubmit={handleCreateReserveItem}
-            className="bg-white rounded-2xl max-w-md w-full shadow-xl border border-slate-200 overflow-hidden"
-          >
-            <div className="p-5 border-b border-slate-100 flex items-center justify-between">
-              <h3 className="font-bold text-slate-900 flex items-center gap-2">
-                <PackageCheck className="w-5 h-5 text-amber-600" /> Нова позиція в резерві
-              </h3>
-              <button
-                type="button"
-                onClick={() => setIsReserveModalOpen(false)}
-                className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="p-5 space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  Назва резервного обладнання *
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="Наприклад: Автоматичний вимикач 3×63А"
-                  value={newReserveItem.name}
-                  onChange={(e) => setNewReserveItem({ ...newReserveItem, name: e.target.value })}
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">Напрям</label>
-                  <select
-                    value={newReserveItem.type}
-                    onChange={(e) => setNewReserveItem({ ...newReserveItem, type: e.target.value })}
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white"
-                  >
-                    <option value="Електрочастина">Електрочастина</option>
-                    <option value="КВПіА">КВПіА</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">
-                    Кількість (шт.) *
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    required
-                    value={newReserveItem.quantity}
-                    onChange={(e) =>
-                      setNewReserveItem({ ...newReserveItem, quantity: Number(e.target.value) })
-                    }
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
-                  />
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">
-                    Територія
-                  </label>
-                  <select
-                    value={newReserveItem.location}
-                    onChange={(e) =>
-                      setNewReserveItem({ ...newReserveItem, location: e.target.value })
-                    }
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white"
-                  >
-                    {territories.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">Стан</label>
-                  <select
-                    value={newReserveItem.condition}
-                    onChange={(e) =>
-                      setNewReserveItem({ ...newReserveItem, condition: e.target.value })
-                    }
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white"
-                  >
-                    <option value="Новий">Новий</option>
-                    <option value="Перевірений">Перевірений</option>
-                    <option value="Після ремонту">Після ремонту</option>
-                  </select>
-                </div>
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  Модель / інвентарний код резерву
-                </label>
-                <div className="grid grid-cols-2 gap-3">
-                  <input
-                    type="text"
-                    placeholder="Модель..."
-                    value={newReserveItem.model}
-                    onChange={(e) => setNewReserveItem({ ...newReserveItem, model: e.target.value })}
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
-                  />
-                  <input
-                    type="text"
-                    placeholder="РЗ-ЕЛ-12"
-                    value={newReserveItem.invNumber}
-                    onChange={(e) =>
-                      setNewReserveItem({ ...newReserveItem, invNumber: e.target.value })
-                    }
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">Примітка</label>
-                <input
-                  type="text"
-                  placeholder="Де лежить або під який вузол..."
-                  value={newReserveItem.notes}
-                  onChange={(e) => setNewReserveItem({ ...newReserveItem, notes: e.target.value })}
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
-                />
-              </div>
-            </div>
-            <div className="p-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setIsReserveModalOpen(false)}
-                className="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-200/70 rounded-xl"
-              >
-                Скасувати
-              </button>
-              <button
-                type="submit"
-                className="px-4 py-2 text-sm font-semibold bg-amber-600 hover:bg-amber-700 text-white rounded-xl shadow-sm"
-              >
-                Зберегти в резерв
               </button>
             </div>
           </form>
