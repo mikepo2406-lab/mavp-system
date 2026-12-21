@@ -1048,13 +1048,44 @@ export default function App() {
     return 'bg-amber-50 text-amber-700 border-amber-200';
   };
 
+  // Багатошаровий фон КВПіА: підсвічування, міліметрова сітка та тонкі векторні шкали/хрестики
+  const kipaBackgroundStyle = {
+    backgroundColor: '#eef3f8',
+    backgroundImage: [
+      'radial-gradient(ellipse 68% 52% at 12% 10%, rgba(37, 99, 235, 0.16), transparent 60%)',
+      'radial-gradient(ellipse 60% 48% at 90% 16%, rgba(13, 148, 136, 0.14), transparent 62%)',
+      'radial-gradient(ellipse 65% 55% at 72% 94%, rgba(79, 70, 229, 0.13), transparent 60%)',
+      'linear-gradient(to right, rgba(15, 23, 42, 0.045) 1px, transparent 1px)',
+      'linear-gradient(to bottom, rgba(15, 23, 42, 0.045) 1px, transparent 1px)',
+      'linear-gradient(to right, rgba(37, 99, 235, 0.085) 1px, transparent 1px)',
+      'linear-gradient(to bottom, rgba(37, 99, 235, 0.085) 1px, transparent 1px)',
+    ].join(', '),
+    backgroundSize: '100% 100%, 100% 100%, 100% 100%, 16px 16px, 16px 16px, 80px 80px, 80px 80px',
+  };
+
+  // Шар фону: технічні шкали та контури обладнання (манометр, шафа ПЛК/АВР, трансформатор, датчик)
+  const kipaOverlayPattern =
+    "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='440' height='360' viewBox='0 0 440 360'%3E%3Cg fill='none' stroke='%231e3a8a' stroke-opacity='0.075' stroke-width='1.35' stroke-linecap='round' stroke-linejoin='round'%3E%3C!-- Манометр зі шкалою --%3E%3Ccircle cx='86' cy='92' r='44'/%3E%3Ccircle cx='86' cy='92' r='36' stroke-dasharray='3 5'/%3E%3Cpath d='M58 106 A34 34 0 0 1 114 106'/%3E%3Cpath d='M86 92 L106 72' stroke-width='1.7'/%3E%3Crect x='76' y='136' width='20' height='14' rx='2'/%3E%3Cpath d='M86 150 v18'/%3E%3C!-- Шафа керування / ПЛК / АВР --%3E%3Crect x='250' y='44' width='78' height='112' rx='6'/%3E%3Cline x1='289' y1='44' x2='289' y2='156'/%3E%3Crect x='260' y='62' width='20' height='10' rx='1.5'/%3E%3Cpath d='M260 84 h20M260 94 h15M298 68 h20M298 78 h16'/%3E%3Ccircle cx='306' cy='132' r='6'/%3E%3C!-- Трансформатор / котушки --%3E%3Cpath d='M72 268 h24 v-36 h20 v36 h24'/%3E%3Ccircle cx='96' cy='250' r='16'/%3E%3Ccircle cx='120' cy='250' r='16'/%3E%3C!-- Датчик тиску / трансмітер --%3E%3Crect x='314' y='234' width='56' height='42' rx='8'/%3E%3Ccircle cx='342' cy='255' r='11'/%3E%3Cpath d='M342 276 v28 M330 304 h24'/%3E%3C!-- Дрібні інженерні хрестики та лінії зв'язку --%3E%3Cpath d='M188 118 h14 M195 111 v14' stroke-opacity='0.09'/%3E%3Cpath d='M212 292 h14 M219 285 v14' stroke-opacity='0.09'/%3E%3Cpath d='M130 92 h120 M328 100 h46 v134' stroke-dasharray='5 5' stroke-opacity='0.055'/%3E%3C/g%3E%3C/svg%3E\")";
+
   // Екран обов'язкового входу при першому відкритті або після виходу
   if (!currentUser) {
     return (
-      <div className="min-h-screen bg-slate-50 text-slate-900 flex items-center justify-center p-4">
+      <div
+        className="relative min-h-screen text-slate-900 flex items-center justify-center p-4 overflow-hidden"
+        style={kipaBackgroundStyle}
+      >
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 opacity-90"
+          style={{
+            backgroundImage: kipaOverlayPattern,
+            backgroundRepeat: 'repeat',
+            backgroundSize: '440px 360px',
+          }}
+        />
         <form
           onSubmit={handleLogin}
-          className="bg-white rounded-2xl max-w-md w-full shadow-lg border border-slate-200 overflow-hidden"
+          className="relative z-10 bg-white/90 backdrop-blur-md rounded-2xl max-w-md w-full shadow-xl border border-white/80 ring-1 ring-slate-900/5 overflow-hidden"
         >
           <div className="p-6 border-b border-slate-100 flex items-center gap-3">
             <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-indigo-600 to-emerald-600 flex items-center justify-center text-white shadow-sm">
@@ -1127,9 +1158,21 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col md:flex-row">
+    <div
+      className="relative min-h-screen text-slate-900 flex flex-col md:flex-row overflow-x-hidden"
+      style={kipaBackgroundStyle}
+    >
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 z-0 opacity-80"
+        style={{
+          backgroundImage: kipaOverlayPattern,
+          backgroundRepeat: 'repeat',
+          backgroundSize: '440px 360px',
+        }}
+      />
       {/* Бокове меню (ПК) */}
-      <aside className="hidden md:flex md:w-72 md:flex-col md:shrink-0 bg-white border-r border-slate-200 p-4 justify-between sticky top-0 h-screen">
+      <aside className="relative z-10 hidden md:flex md:w-72 md:flex-col md:shrink-0 bg-white/90 backdrop-blur-md border-r border-slate-200/80 p-4 justify-between sticky top-0 h-screen">
         <div className="space-y-6">
           <div className="flex items-center gap-3 px-2">
             <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-600 to-emerald-600 flex items-center justify-center text-white shadow-sm">
@@ -1267,7 +1310,7 @@ export default function App() {
       </aside>
 
       {/* Мобільна шапка */}
-      <header className="md:hidden sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-slate-200 px-4 py-3 space-y-2.5">
+      <header className="relative z-10 md:hidden sticky top-0 bg-white/90 backdrop-blur-md border-b border-slate-200/80 px-4 py-3 space-y-2.5">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-600 to-emerald-600 flex items-center justify-center text-white">
@@ -1331,7 +1374,7 @@ export default function App() {
       </header>
 
       {/* Основний контент */}
-      <main className="flex-1 p-4 md:p-8 pb-24 md:pb-8 max-w-6xl w-full mx-auto">
+      <main className="relative z-10 flex-1 p-4 md:p-8 pb-24 md:pb-8 max-w-6xl w-full mx-auto">
         {activeTab === 'dashboard' && (
           <div className="space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
