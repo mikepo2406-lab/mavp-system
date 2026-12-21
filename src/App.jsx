@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   LayoutDashboard,
   MapPin,
@@ -11,8 +11,6 @@ import {
   Zap,
   Gauge,
   AlertTriangle,
-  CheckCircle2,
-  Clock,
   QrCode,
   X,
   ShieldCheck,
@@ -240,7 +238,7 @@ const KNOWLEDGE_BASE = [
   },
 ];
 
-// Початкова база резервного обладнання (доступна лише під Адміністратором)
+// Початкова база резервного обладнання
 const INITIAL_RESERVE_EQUIPMENT = [
   {
     id: 'res-1',
@@ -277,11 +275,11 @@ const INITIAL_RESERVE_EQUIPMENT = [
   },
 ];
 
-// Демо-акаунти для авторизації (подача заявок та підтвердження)
+// Демо-акаунти для авторизації
 const DEMO_USERS = [
   {
     id: 'u-admin',
-    name: 'Полинько М. (M&AVP) ',
+    name: 'Полинько М. (M&AVP)',
     role: 'admin',
     roleLabel: 'Адміністратор / Підтверджувач',
     pin: '1234',
@@ -309,7 +307,6 @@ const DEMO_USERS = [
   },
 ];
 
-// Допоміжна функція підпису ролі для створення/редагування акаунтів
 const getRoleLabel = (role) => {
   if (role === 'admin') return 'Адміністратор / Підтверджувач';
   if (role === 'engineer') return 'Інженер (заявки, база знань, резерв)';
@@ -318,10 +315,11 @@ const getRoleLabel = (role) => {
 };
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState('dashboard'); // dashboard | territories | equipment | reserve | tickets | knowledge
-  const [currentUser, setCurrentUser] = useState(DEMO_USERS[0]); // Авторизований користувач
-  const [users, setUsers] = useState(DEMO_USERS); // Список користувачів (додавання лише під адміном)
-  const [isAdmin, setIsAdmin] = useState(true); // Режим адміністратора
+  const [activeTab, setActiveTab] = useState('dashboard');
+  // Обов'язковий вхід при першому запуску: початковий користувач null
+  const [currentUser, setCurrentUser] = useState(null);
+  const [users, setUsers] = useState(DEMO_USERS);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [selectedTerritory, setSelectedTerritory] = useState('Усі');
   const [territories, setTerritories] = useState(INITIAL_TERRITORIES);
   const [equipmentList, setEquipmentList] = useState(INITIAL_EQUIPMENT);
@@ -344,11 +342,7 @@ export default function App() {
 
   // Модальне вікно нової території (Адмін)
   const [isTerritoryModalOpen, setIsTerritoryModalOpen] = useState(false);
-  const [newTerritory, setNewTerritory] = useState({
-    name: '',
-    code: '',
-    description: '',
-  });
+  const [newTerritory, setNewTerritory] = useState({ name: '', code: '', description: '' });
 
   // Модальне вікно нового обладнання (Адмін)
   const [isEquipmentModalOpen, setIsEquipmentModalOpen] = useState(false);
@@ -368,7 +362,7 @@ export default function App() {
   const [authError, setAuthError] = useState('');
   const [authNotice, setAuthNotice] = useState('');
 
-  // База знань (динамічний список) та модалка додавання статті (Адмін)
+  // База знань
   const [knowledgeBase, setKnowledgeBase] = useState(KNOWLEDGE_BASE);
   const [selectedKnowledge, setSelectedKnowledge] = useState(null);
   const [isKnowledgeModalOpen, setIsKnowledgeModalOpen] = useState(false);
@@ -379,19 +373,18 @@ export default function App() {
     content: '',
   });
 
-  // Форма додавання користувача (тільки під адміном)
+  // Керування користувачами (тільки під адміном)
   const [isAddUserOpen, setIsAddUserOpen] = useState(false);
   const [newUserName, setNewUserName] = useState('');
   const [newUserRole, setNewUserRole] = useState('requester');
   const [newUserPin, setNewUserPin] = useState('');
 
-  // Редагування / видалення користувачів (тільки під адміном)
   const [editingUserId, setEditingUserId] = useState(null);
   const [editUserName, setEditUserName] = useState('');
   const [editUserRole, setEditUserRole] = useState('requester');
   const [editUserPin, setEditUserPin] = useState('');
 
-  // Модальне вікно додавання в базу резервного обладнання (тільки під Адміном)
+  // Резерв
   const [isReserveModalOpen, setIsReserveModalOpen] = useState(false);
   const [newReserveItem, setNewReserveItem] = useState({
     name: '',
@@ -404,26 +397,36 @@ export default function App() {
     notes: '',
   });
 
-  // Чи активний режим адміністратора з перевіркою ролі
-  const isAdminActive = Boolean(isAdmin && currentUser?.role === 'admin');
+  const [territoryError, setTerritoryError] = useState('');
 
-  // Чи є доступ до бази резервного обладнання (Адмін, Інженер, Електромонтер)
+  const isAdminActive = Boolean(isAdmin && currentUser?.role === 'admin');
   const canViewReserve = Boolean(
     currentUser && ['admin', 'engineer', 'electrician'].includes(currentUser.role)
   );
-
-  // Чи є доступ до бази знань (Адмін, Інженер, Електромонтер)
   const canViewKnowledge = Boolean(
     currentUser && ['admin', 'engineer', 'electrician'].includes(currentUser.role)
   );
-
-  // Чи може поточний користувач змінювати склад/кількість резерву (лише Адмін)
   const canManageReserve = isAdminActive;
-
-  // Чи може поточний користувач підтверджувати заявки
   const canApproveTickets = Boolean(currentUser && (currentUser.role === 'admin' || isAdmin));
 
-  // Фільтрація за глобально обраною територією
+  // Захист від "білого екрана" при зміні ролі/виході: повертаємо на доступну вкладку
+  useEffect(() => {
+    if (!currentUser) {
+      setIsAdmin(false);
+      setActiveTab('dashboard');
+      return;
+    }
+    if (currentUser.role !== 'admin') {
+      setIsAdmin(false);
+    }
+    if (activeTab === 'reserve' && !canViewReserve) {
+      setActiveTab('dashboard');
+    }
+    if (activeTab === 'knowledge' && !canViewKnowledge) {
+      setActiveTab('dashboard');
+    }
+  }, [currentUser, activeTab, canViewReserve, canViewKnowledge]);
+
   const visibleEquipment = useMemo(() => {
     if (selectedTerritory === 'Усі') return equipmentList;
     return equipmentList.filter((eq) => eq.location === selectedTerritory);
@@ -439,7 +442,6 @@ export default function App() {
     return reserveList.filter((item) => item.location === selectedTerritory);
   }, [reserveList, selectedTerritory]);
 
-  // Пошук і фільтрація за напрямом у Реєстрі обладнання
   const filteredEquipment = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
     return visibleEquipment.filter((eq) => {
@@ -453,7 +455,6 @@ export default function App() {
     });
   }, [visibleEquipment, typeFilter, searchQuery]);
 
-  // Метрики для дашборду та навігації
   const stats = useMemo(() => {
     const openTickets = visibleTickets.filter((tk) => tk.status !== 'Виконано').length;
     const criticalTickets = visibleTickets.filter(
@@ -464,41 +465,41 @@ export default function App() {
     return { openTickets, criticalTickets, electroCount, kvpCount };
   }, [visibleTickets, visibleEquipment]);
 
-  // Відкрити модалку заявки (вимагає авторизації заявника або адміна)
+  const openAuthForSwitch = (notice = '') => {
+    setAuthError('');
+    setAuthNotice(notice);
+    setAuthPin('');
+    setEditingUserId(null);
+    setIsAddUserOpen(false);
+    setIsAuthModalOpen(true);
+  };
+
   const openCreateTicketModal = (eqId) => {
     if (!currentUser) {
-      setAuthError('Увійдіть у систему, щоб подати заявку.');
-      setIsAuthModalOpen(true);
+      openAuthForSwitch('Увійдіть у свій обліковий запис, щоб подати заявку.');
       return;
     }
-    const defaultEq =
-      eqId ||
-      visibleEquipment[0]?.id ||
-      equipmentList[0]?.id ||
-      '';
+    const defaultEq = eqId || visibleEquipment[0]?.id || equipmentList[0]?.id || '';
+    const parts = (currentUser.name || '').split(' ');
     setNewTicket({
       equipmentId: defaultEq,
       description: '',
       priority: 'Середній',
-      assignee: currentUser.name.split(' ')[0] + ' ' + (currentUser.name.split(' ')[1] || ''),
+      assignee: `${parts[0] || ''} ${parts[1] || ''}`.trim() || currentUser.name,
     });
     setIsModalOpen(true);
   };
 
-  // Створити заявку
   const handleCreateTicket = (e) => {
     e.preventDefault();
-    if (!currentUser) {
-      setIsAuthModalOpen(true);
-      return;
-    }
-    if (!newTicket.description.trim()) return;
+    if (!currentUser || !newTicket.description.trim()) return;
     const eq = equipmentList.find((item) => item.id === newTicket.equipmentId) || equipmentList[0];
     const created = {
       id: `TK-${Math.floor(104 + Math.random() * 890)}`,
       equipmentId: eq ? eq.id : '',
       equipmentName: eq ? eq.name : 'Не вказано',
-      location: eq ? eq.location : selectedTerritory !== 'Усі' ? selectedTerritory : territories[0]?.id || '',
+      location:
+        eq ? eq.location : selectedTerritory !== 'Усі' ? selectedTerritory : territories[0]?.id || '',
       type: eq ? eq.type : 'Електрочастина',
       description: newTicket.description.trim(),
       priority: newTicket.priority,
@@ -513,13 +514,8 @@ export default function App() {
     setActiveTab('tickets');
   };
 
-  // Зміна статусу заявки (тільки для підтверджувачів / адмінів)
   const handleStatusChange = (ticketId, nextStatus) => {
-    if (!canApproveTickets) {
-      setAuthError('Підтверджувати та змінювати статус заявок може лише авторизований підтверджувач або адміністратор.');
-      setIsAuthModalOpen(true);
-      return;
-    }
+    if (!canApproveTickets) return;
     setTickets((prev) =>
       prev.map((tk) =>
         tk.id === ticketId
@@ -533,13 +529,8 @@ export default function App() {
     );
   };
 
-  // Підтвердити заявку одним кліком
   const handleApproveTicket = (ticketId) => {
-    if (!canApproveTickets) {
-      setAuthError('Увійдіть як адміністратор або підтверджувач, щоб підтвердити заявку.');
-      setIsAuthModalOpen(true);
-      return;
-    }
+    if (!canApproveTickets) return;
     setTickets((prev) =>
       prev.map((tk) =>
         tk.id === ticketId
@@ -549,7 +540,6 @@ export default function App() {
     );
   };
 
-  // Авторизація користувача
   const handleLogin = (e) => {
     e.preventDefault();
     const user = users.find((u) => u.id === authUserId);
@@ -559,22 +549,37 @@ export default function App() {
       return;
     }
     setCurrentUser(user);
-    // Режим Адміна активується одразу після входу адміністратора
     setIsAdmin(user.role === 'admin');
     setAuthPin('');
     setAuthError('');
     setAuthNotice('');
+    setEditingUserId(null);
     setIsAddUserOpen(false);
     setIsAuthModalOpen(false);
   };
 
-  // Додавання нового користувача (тільки під адміном)
+  const handleLogout = () => {
+    setSelectedEquipment(null);
+    setSelectedKnowledge(null);
+    setIsModalOpen(false);
+    setIsTerritoryModalOpen(false);
+    setIsEquipmentModalOpen(false);
+    setIsKnowledgeModalOpen(false);
+    setIsReserveModalOpen(false);
+    setEditingUserId(null);
+    setIsAddUserOpen(false);
+    setIsAdmin(false);
+    setCurrentUser(null);
+    setActiveTab('dashboard');
+    setAuthPin('');
+    setAuthError('');
+    setAuthNotice('');
+    setIsAuthModalOpen(false);
+  };
+
   const handleAddUser = (e) => {
     e.preventDefault();
-    if (!currentUser || currentUser.role !== 'admin' || !isAdmin) {
-      setAuthError('Додавати користувачів може лише авторизований адміністратор у режимі Адміна.');
-      return;
-    }
+    if (!isAdminActive) return;
     const trimmedName = newUserName.trim();
     const trimmedPin = newUserPin.trim();
     if (!trimmedName || trimmedPin.length < 4) {
@@ -598,12 +603,8 @@ export default function App() {
     setIsAddUserOpen(false);
   };
 
-  // Почати редагування користувача (тільки під адміном)
   const handleStartEditUser = (user) => {
-    if (!currentUser || currentUser.role !== 'admin' || !isAdmin) {
-      setAuthError('Редагувати користувачів може лише адміністратор.');
-      return;
-    }
+    if (!isAdminActive) return;
     setAuthError('');
     setAuthNotice('');
     setEditingUserId(user.id);
@@ -612,29 +613,22 @@ export default function App() {
     setEditUserPin(user.pin);
   };
 
-  // Зберегти зміни користувача (тільки під адміном)
   const handleSaveEditUser = (e) => {
     e.preventDefault();
-    if (!currentUser || currentUser.role !== 'admin' || !isAdmin) {
-      setAuthError('Змінювати дані користувачів може лише адміністратор.');
-      return;
-    }
+    if (!isAdminActive) return;
     const trimmedName = editUserName.trim();
     const trimmedPin = editUserPin.trim();
     if (!trimmedName || trimmedPin.length < 4) {
       setAuthError('Вкажіть ПІБ/посаду та PIN-код (мінімум 4 символи).');
       return;
     }
-
     const adminCount = users.filter((u) => u.role === 'admin').length;
     const targetUser = users.find((u) => u.id === editingUserId);
     if (targetUser?.role === 'admin' && editUserRole !== 'admin' && adminCount <= 1) {
       setAuthError('Неможливо забрати роль адміністратора в останнього адміна.');
       return;
     }
-
     const updatedRoleLabel = getRoleLabel(editUserRole);
-
     setUsers((prev) =>
       prev.map((u) =>
         u.id === editingUserId
@@ -642,71 +636,47 @@ export default function App() {
           : u
       )
     );
-
-    if (currentUser.id === editingUserId) {
+    if (currentUser?.id === editingUserId) {
       setCurrentUser((prev) =>
         prev
           ? { ...prev, name: trimmedName, role: editUserRole, roleLabel: updatedRoleLabel, pin: trimmedPin }
           : prev
       );
-      if (editUserRole !== 'admin') {
-        setIsAdmin(false);
-      }
+      if (editUserRole !== 'admin') setIsAdmin(false);
     }
-
     setEditingUserId(null);
     setAuthError('');
     setAuthNotice(`Дані користувача «${trimmedName}» оновлено.`);
   };
 
-  // Видалити користувача (тільки під адміном)
   const handleDeleteUser = (userId) => {
-    if (!currentUser || currentUser.role !== 'admin' || !isAdmin) {
-      setAuthError('Видаляти користувачів може лише адміністратор.');
-      return;
-    }
+    if (!isAdminActive) return;
     const target = users.find((u) => u.id === userId);
     if (!target) return;
-
     if (users.length <= 1) {
       setAuthError('Неможливо видалити єдиного користувача в системі.');
       return;
     }
-
     const adminCount = users.filter((u) => u.role === 'admin').length;
     if (target.role === 'admin' && adminCount <= 1) {
       setAuthError('Неможливо видалити останнього адміністратора.');
       return;
     }
-
     const remaining = users.filter((u) => u.id !== userId);
     setUsers(remaining);
-
-    if (authUserId === userId) {
-      setAuthUserId(remaining[0].id);
+    if (authUserId === userId) setAuthUserId(remaining[0].id);
+    if (editingUserId === userId) setEditingUserId(null);
+    if (currentUser?.id === userId) {
+      handleLogout();
+      return;
     }
-    if (editingUserId === userId) {
-      setEditingUserId(null);
-    }
-    if (currentUser.id === userId) {
-      setCurrentUser(null);
-      setIsAdmin(false);
-    }
-
     setAuthError('');
     setAuthNotice(`Користувача «${target.name}» видалено.`);
   };
 
-  // Вихід з акаунту
-  const handleLogout = () => {
-    setCurrentUser(null);
-    setIsAdmin(false);
-  };
-
-  // Додати територію (Адмін)
   const handleCreateTerritory = (e) => {
     e.preventDefault();
-    if (!newTerritory.name.trim()) return;
+    if (!isAdminActive || !newTerritory.name.trim()) return;
     const id = newTerritory.name.trim();
     const created = {
       id,
@@ -719,37 +689,23 @@ export default function App() {
     setIsTerritoryModalOpen(false);
   };
 
-  // Видалити територію (Адмін)
-  const [territoryError, setTerritoryError] = useState('');
-
   const handleDeleteTerritory = (e, territoryId) => {
     e.stopPropagation();
-    if (!isAdmin || currentUser?.role !== 'admin') {
-      setAuthError('Видаляти території може лише адміністратор.');
-      setIsAuthModalOpen(true);
-      return;
-    }
-
+    if (!isAdminActive) return;
     const hasEquipment = equipmentList.some((eq) => eq.location === territoryId);
     const hasTickets = tickets.some((tk) => tk.location === territoryId);
     if (hasEquipment || hasTickets) {
-      setTerritoryError(
-        `Неможливо видалити «${territoryId}»: до неї прив’язане обладнання або заявки.`
-      );
+      setTerritoryError(`Неможливо видалити «${territoryId}»: до неї прив’язане обладнання або заявки.`);
       return;
     }
-
     setTerritoryError('');
     setTerritories((prev) => prev.filter((t) => t.id !== territoryId));
-    if (selectedTerritory === territoryId) {
-      setSelectedTerritory('Усі');
-    }
+    if (selectedTerritory === territoryId) setSelectedTerritory('Усі');
   };
 
-  // Додати обладнання (Адмін)
   const handleCreateEquipment = (e) => {
     e.preventDefault();
-    if (!newEquipment.name.trim()) return;
+    if (!isAdminActive || !newEquipment.name.trim()) return;
     const created = {
       id: `eq-${Date.now().toString().slice(-4)}`,
       name: newEquipment.name.trim(),
@@ -768,7 +724,7 @@ export default function App() {
         {
           date: new Date().toLocaleDateString('uk-UA'),
           desc: 'Додано до реєстру (Адміністратор)',
-          tech: 'Адмін',
+          tech: currentUser?.name || 'Адмін',
         },
       ],
     };
@@ -784,15 +740,9 @@ export default function App() {
     setIsEquipmentModalOpen(false);
   };
 
-  // Додати статтю в базу знань (Адмін)
   const handleCreateKnowledge = (e) => {
     e.preventDefault();
-    if (!isAdmin || currentUser?.role !== 'admin') {
-      setAuthError('Додавати статті в базу знань може лише адміністратор.');
-      setIsAuthModalOpen(true);
-      return;
-    }
-    if (!newKnowledge.title.trim()) return;
+    if (!isAdminActive || !newKnowledge.title.trim()) return;
     const created = {
       id: `kb-${Date.now().toString().slice(-4)}`,
       title: newKnowledge.title.trim(),
@@ -801,24 +751,13 @@ export default function App() {
       content: newKnowledge.content.trim() || 'Детальний текст інструкції ще не заповнено.',
     };
     setKnowledgeBase((prev) => [created, ...prev]);
-    setNewKnowledge({
-      title: '',
-      category: 'Електрочастина',
-      desc: '',
-      content: '',
-    });
+    setNewKnowledge({ title: '', category: 'Електрочастина', desc: '', content: '' });
     setIsKnowledgeModalOpen(false);
   };
 
-  // Додати одиницю в базу резервного обладнання (тільки Адмін)
   const handleCreateReserveItem = (e) => {
     e.preventDefault();
-    if (!isAdminActive) {
-      setAuthError('Керувати базою резервного обладнання може лише адміністратор.');
-      setIsAuthModalOpen(true);
-      return;
-    }
-    if (!newReserveItem.name.trim()) return;
+    if (!isAdminActive || !newReserveItem.name.trim()) return;
     const qty = Math.max(1, Number(newReserveItem.quantity) || 1);
     const created = {
       id: `res-${Date.now().toString().slice(-4)}`,
@@ -847,7 +786,6 @@ export default function App() {
     setIsReserveModalOpen(false);
   };
 
-  // Зміна кількості резерву (тільки Адмін)
   const handleAdjustReserveQty = (itemId, delta) => {
     if (!isAdminActive) return;
     setReserveList((prev) =>
@@ -859,12 +797,10 @@ export default function App() {
     );
   };
 
-  // Видати резерв у роботу (перенести в основний реєстр обладнання, тільки Адмін)
   const handleIssueReserveToEquipment = (itemId) => {
     if (!isAdminActive) return;
     const item = reserveList.find((r) => r.id === itemId);
     if (!item || item.quantity <= 0) return;
-
     const promotedEquipment = {
       id: `eq-${Date.now().toString().slice(-4)}`,
       name: item.name.replace(/\s*\(резерв\)\s*$/i, ''),
@@ -885,7 +821,6 @@ export default function App() {
         },
       ],
     };
-
     setEquipmentList((prev) => [promotedEquipment, ...prev]);
     setReserveList((prev) =>
       prev
@@ -908,14 +843,13 @@ export default function App() {
         badge: visibleReserve.reduce((acc, item) => acc + item.quantity, 0),
       });
     }
-    base.push(
-      { id: 'tickets', label: 'Заявки', icon: ClipboardList, badge: stats.openTickets }
-    );
+    base.push({ id: 'tickets', label: 'Заявки', icon: ClipboardList, badge: stats.openTickets });
     if (canViewKnowledge) {
       base.push({ id: 'knowledge', label: 'База знань', icon: BookOpen });
     }
     return base;
   }, [canViewReserve, visibleReserve, stats.openTickets, canViewKnowledge]);
+
   const priorityBadge = (priority) => {
     if (priority === 'Високий') return 'bg-rose-50 text-rose-700 border-rose-200';
     if (priority === 'Середній') return 'bg-amber-50 text-amber-700 border-amber-200';
@@ -927,6 +861,84 @@ export default function App() {
     if (status === 'В роботі') return 'bg-blue-50 text-blue-700 border-blue-200';
     return 'bg-amber-50 text-amber-700 border-amber-200';
   };
+
+  // Екран обов'язкового входу при першому відкритті або після виходу
+  if (!currentUser) {
+    return (
+      <div className="min-h-screen bg-slate-50 text-slate-900 flex items-center justify-center p-4">
+        <form
+          onSubmit={handleLogin}
+          className="bg-white rounded-2xl max-w-md w-full shadow-lg border border-slate-200 overflow-hidden"
+        >
+          <div className="p-6 border-b border-slate-100 flex items-center gap-3">
+            <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-indigo-600 to-emerald-600 flex items-center justify-center text-white shadow-sm">
+              <Settings className="w-5 h-5" />
+            </div>
+            <div>
+              <h1 className="font-bold text-slate-900 text-lg leading-tight">M&AVP</h1>
+              <p className="text-xs text-slate-500">Вхід у обліковий запис обов’язковий</p>
+            </div>
+          </div>
+
+          <div className="p-6 space-y-4">
+            {authError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-700">
+                {authError}
+              </div>
+            )}
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">
+                Оберіть обліковий запис
+              </label>
+              <select
+                value={authUserId}
+                onChange={(e) => {
+                  setAuthUserId(e.target.value);
+                  setAuthError('');
+                }}
+                className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-xl bg-white"
+              >
+                {users.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.name} — {u.roleLabel}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">
+                PIN-код доступу *
+              </label>
+              <input
+                type="password"
+                required
+                autoFocus
+                placeholder="Введіть PIN-код"
+                value={authPin}
+                onChange={(e) => setAuthPin(e.target.value)}
+                className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              />
+              <p className="text-[11px] text-slate-400 mt-1.5">
+                Демо-PIN: <b>Адмін</b> <code>1234</code>, <b>Інженер</b> <code>2222</code>,{' '}
+                <b>Електромонтер</b> <code>3333</code>, <b>Заявник</b> <code>0000</code>.
+              </p>
+            </div>
+          </div>
+
+          <div className="p-5 bg-slate-50 border-t border-slate-100 flex justify-end">
+            <button
+              type="submit"
+              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-sm"
+            >
+              <LogIn className="w-4 h-4" /> Увійти в систему
+            </button>
+          </div>
+        </form>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col md:flex-row">
@@ -996,74 +1008,65 @@ export default function App() {
         <div className="space-y-2.5 pt-4 border-t border-slate-100">
           <div className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-xl bg-slate-50 border border-slate-200/80">
             <div className="min-w-0">
-              <p className="text-xs font-bold text-slate-800 truncate">
-                {currentUser ? currentUser.name : 'Гість'}
-              </p>
-              <p className="text-[10px] text-slate-500 truncate">
-                {currentUser ? currentUser.roleLabel : 'Не авторизовано'}
-              </p>
+              <p className="text-xs font-bold text-slate-800 truncate">{currentUser.name}</p>
+              <p className="text-[10px] text-slate-500 truncate">{currentUser.roleLabel}</p>
             </div>
-            {currentUser ? (
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => openAuthForSwitch('Оберіть інший обліковий запис для входу.')}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-slate-200 text-slate-700 text-[11px] font-semibold hover:bg-slate-100"
+                title="Змінити користувача"
+              >
+                Змінити
+              </button>
               <button
                 type="button"
                 onClick={handleLogout}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-slate-200 text-slate-600 text-[11px] font-semibold hover:bg-slate-100 shrink-0"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-slate-200 text-slate-600 text-[11px] font-semibold hover:bg-slate-100"
                 title="Вийти"
               >
-                <LogOut className="w-3.5 h-3.5" /> Вийти
+                <LogOut className="w-3.5 h-3.5" />
               </button>
-            ) : (
+            </div>
+          </div>
+
+          {currentUser.role === 'admin' && (
+            <>
+              <button
+                type="button"
+                onClick={() => setIsAdmin((prev) => !prev)}
+                className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-colors border ${
+                  isAdmin
+                    ? 'bg-amber-50 text-amber-800 border-amber-200'
+                    : 'bg-slate-50 text-slate-600 border-slate-200'
+                }`}
+              >
+                <span className="flex items-center gap-1.5">
+                  {isAdmin ? (
+                    <ShieldCheck className="w-4 h-4 text-amber-600" />
+                  ) : (
+                    <Shield className="w-4 h-4 text-slate-400" />
+                  )}
+                  Режим Адміна: {isAdmin ? 'УВІМК' : 'ВИМК'}
+                </span>
+              </button>
+
               <button
                 type="button"
                 onClick={() => {
-                  setAuthError('');
-                  setIsAuthModalOpen(true);
+                  openAuthForSwitch('');
+                  setIsAddUserOpen(true);
                 }}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-indigo-600 text-white text-[11px] font-semibold hover:bg-indigo-700 shrink-0"
+                className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-colors border bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100"
               >
-                <LogIn className="w-3.5 h-3.5" /> Увійти
+                <span className="flex items-center gap-1.5">
+                  <UserPlus className="w-4 h-4" />
+                  Додати користувача ({users.length})
+                </span>
+                <ChevronRight className="w-3.5 h-3.5" />
               </button>
-            )}
-          </div>
-
-          {currentUser?.role === 'admin' && (
-            <button
-              type="button"
-              onClick={() => setIsAdmin((prev) => !prev)}
-              className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-colors border ${
-                isAdmin
-                  ? 'bg-amber-50 text-amber-800 border-amber-200'
-                  : 'bg-slate-50 text-slate-600 border-slate-200'
-              }`}
-            >
-              <span className="flex items-center gap-1.5">
-                {isAdmin ? (
-                  <ShieldCheck className="w-4 h-4 text-amber-600" />
-                ) : (
-                  <Shield className="w-4 h-4 text-slate-400" />
-                )}
-                Режим Адміна: {isAdmin ? 'УВІМК' : 'ВИМК'}
-              </span>
-            </button>
-          )}
-
-          {currentUser?.role === 'admin' && (
-            <button
-              type="button"
-              onClick={() => {
-                setAuthError('');
-                setAuthNotice('');
-                setIsAddUserOpen(true);
-                setIsAuthModalOpen(true);
-              }}
-              className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-colors border bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100"
-            >
-              <span className="flex items-center gap-1.5">
-                <UserPlus className="w-4 h-4" />
-                Додати користувача ({users.length})
-              </span>
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
+            </>
           )}
 
           <button
@@ -1088,38 +1091,33 @@ export default function App() {
           </div>
           <div className="flex items-center gap-1.5">
             <button
-              onClick={() => {
-                setAuthError('');
-                setIsAuthModalOpen(true);
-              }}
-              className={`px-2 py-1.5 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1 ${
-                currentUser
-                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                  : 'bg-slate-50 text-slate-600 border-slate-200'
-              }`}
-              title="Авторизація"
+              onClick={() => openAuthForSwitch('Оберіть обліковий запис для входу.')}
+              className="px-2 py-1.5 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1 bg-emerald-50 text-emerald-700 border-emerald-200"
+              title="Змінити користувача"
             >
               <LogIn className="w-3.5 h-3.5" />
-              {currentUser ? (currentUser.role === 'admin' ? 'Адмін' : 'Вхід') : 'Увійти'}
+              {currentUser.role === 'admin' ? 'Адмін' : 'Вхід'}
             </button>
             <button
-              onClick={() => {
-                if (!currentUser || currentUser.role !== 'admin') {
-                  setAuthError('Для увімкнення режиму Адміна увійдіть під акаунтом адміністратора (PIN: 1234).');
-                  setIsAuthModalOpen(true);
-                  return;
-                }
-                setIsAdmin((prev) => !prev);
-              }}
-              className={`p-1.5 rounded-lg border ${
-                isAdmin
-                  ? 'bg-amber-50 text-amber-700 border-amber-200'
-                  : 'bg-slate-50 text-slate-500 border-slate-200'
-              }`}
-              title={isAdmin ? 'Адмін-режим увімкнено' : 'Увімкнути адмін-режим'}
+              onClick={handleLogout}
+              className="p-1.5 rounded-lg border bg-slate-50 text-slate-600 border-slate-200"
+              title="Вийти"
             >
-              {isAdmin ? <ShieldCheck className="w-4 h-4" /> : <Shield className="w-4 h-4" />}
+              <LogOut className="w-4 h-4" />
             </button>
+            {currentUser.role === 'admin' && (
+              <button
+                onClick={() => setIsAdmin((prev) => !prev)}
+                className={`p-1.5 rounded-lg border ${
+                  isAdmin
+                    ? 'bg-amber-50 text-amber-700 border-amber-200'
+                    : 'bg-slate-50 text-slate-500 border-slate-200'
+                }`}
+                title={isAdmin ? 'Адмін-режим увімкнено' : 'Увімкнути адмін-режим'}
+              >
+                {isAdmin ? <ShieldCheck className="w-4 h-4" /> : <Shield className="w-4 h-4" />}
+              </button>
+            )}
             <button
               onClick={() => openCreateTicketModal()}
               className="flex items-center gap-1 bg-indigo-600 text-white text-xs font-semibold px-3 py-1.5 rounded-lg shadow-sm"
@@ -1148,7 +1146,6 @@ export default function App() {
 
       {/* Основний контент */}
       <main className="flex-1 p-4 md:p-8 pb-24 md:pb-8 max-w-6xl w-full mx-auto">
-        {/* ==================== 1. ДАШБОРД ==================== */}
         {activeTab === 'dashboard' && (
           <div className="space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -1169,7 +1166,6 @@ export default function App() {
               </button>
             </div>
 
-            {/* Картки метрик */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
               <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
                 <div className="flex items-center justify-between mb-2">
@@ -1204,7 +1200,6 @@ export default function App() {
               </div>
             </div>
 
-            {/* Останні заявки */}
             <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
               <div className="p-4 border-b border-slate-100 flex items-center justify-between">
                 <h3 className="font-bold text-slate-900">Останні заявки</h3>
@@ -1257,7 +1252,6 @@ export default function App() {
           </div>
         )}
 
-        {/* ==================== 2. ТЕРИТОРІЇ ==================== */}
         {activeTab === 'territories' && (
           <div className="space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -1276,7 +1270,7 @@ export default function App() {
                     Показати всі території
                   </button>
                 )}
-                {isAdmin && (
+                {isAdminActive && (
                   <button
                     onClick={() => {
                       setTerritoryError('');
@@ -1343,7 +1337,7 @@ export default function App() {
                         <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
                           {t.code}
                         </span>
-                        {isAdmin && currentUser?.role === 'admin' && (
+                        {isAdminActive && (
                           <button
                             type="button"
                             onClick={(e) => handleDeleteTerritory(e, t.id)}
@@ -1376,7 +1370,6 @@ export default function App() {
           </div>
         )}
 
-        {/* ==================== 3. РЕЄСТР ОБЛАДНАННЯ ==================== */}
         {activeTab === 'equipment' && (
           <div className="space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -1386,7 +1379,7 @@ export default function App() {
                   Пошук за назвою, моделлю або інвентарним номером
                 </p>
               </div>
-              {isAdmin && (
+              {isAdminActive && (
                 <button
                   onClick={() => {
                     setNewEquipment((prev) => ({
@@ -1404,7 +1397,6 @@ export default function App() {
               )}
             </div>
 
-            {/* Панель фільтрів */}
             <div className="bg-white p-3 rounded-2xl border border-slate-200 shadow-sm flex flex-col sm:flex-row gap-3">
               <div className="relative flex-1">
                 <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -1439,7 +1431,6 @@ export default function App() {
               </select>
             </div>
 
-            {/* Список обладнання */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {filteredEquipment.map((eq) => (
                 <button
@@ -1494,7 +1485,6 @@ export default function App() {
           </div>
         )}
 
-        {/* ==================== 3.5. БАЗА РЕЗЕРВНОГО ОБЛАДНАННЯ (АДМІН / ІНЖЕНЕР / ЕЛЕКТРОМОНТЕР) ==================== */}
         {activeTab === 'reserve' && canViewReserve && (
           <div className="space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -1581,9 +1571,7 @@ export default function App() {
                         </button>
                       </div>
                     ) : (
-                      <span className="text-[11px] font-medium text-slate-400">
-                        Лише перегляд
-                      </span>
+                      <span className="text-[11px] font-medium text-slate-400">Лише перегляд</span>
                     )}
                   </div>
                 </div>
@@ -1597,7 +1585,6 @@ export default function App() {
           </div>
         )}
 
-        {/* ==================== 4. ЖУРНАЛ ЗАЯВОК ==================== */}
         {activeTab === 'tickets' && (
           <div className="space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -1677,7 +1664,6 @@ export default function App() {
           </div>
         )}
 
-        {/* ==================== 5. БАЗА ЗНАНЬ ==================== */}
         {activeTab === 'knowledge' && canViewKnowledge && (
           <div className="space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -1687,7 +1673,7 @@ export default function App() {
                   Інструкції, схеми та коди помилок для швидкої діагностики
                 </p>
               </div>
-              {isAdmin && currentUser?.role === 'admin' && (
+              {isAdminActive && (
                 <button
                   onClick={() => setIsKnowledgeModalOpen(true)}
                   className="inline-flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold px-4 py-2.5 rounded-xl shadow-sm transition-colors"
@@ -1717,14 +1703,6 @@ export default function App() {
             </div>
           </div>
         )}
-        {activeTab === 'knowledge' && !canViewKnowledge && (
-          <div className="bg-white rounded-2xl p-8 text-center border border-slate-200 space-y-2">
-            <h2 className="text-lg font-bold text-slate-900">Доступ обмежено</h2>
-            <p className="text-sm text-slate-500">
-              База знань доступна лише для Адміністратора, Інженера та Електромонтера.
-            </p>
-          </div>
-        )}
       </main>
 
       {/* Мобільна нижня навігація */}
@@ -1747,7 +1725,7 @@ export default function App() {
         })}
       </nav>
 
-      {/* ==================== МОДАЛКА КАРТКИ ОБЛАДНАННЯ ==================== */}
+      {/* Модалка картки обладнання */}
       {selectedEquipment && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-lg w-full shadow-xl border border-slate-200 overflow-hidden max-h-[90vh] flex flex-col">
@@ -1764,9 +1742,7 @@ export default function App() {
                 <X className="w-5 h-5" />
               </button>
             </div>
-
             <div className="p-5 space-y-5 overflow-y-auto">
-              {/* Параметри */}
               <div>
                 <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">
                   Основні параметри
@@ -1780,8 +1756,6 @@ export default function App() {
                   ))}
                 </div>
               </div>
-
-              {/* Історія */}
               <div>
                 <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">
                   Історія обслуговування
@@ -1797,8 +1771,6 @@ export default function App() {
                   ))}
                 </div>
               </div>
-
-              {/* QR-код макет */}
               <div className="flex items-center gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200">
                 <div className="w-12 h-12 bg-white border border-slate-300 rounded-lg flex items-center justify-center">
                   <QrCode className="w-8 h-8 text-slate-800" />
@@ -1809,7 +1781,6 @@ export default function App() {
                 </div>
               </div>
             </div>
-
             <div className="p-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
               <button
                 onClick={() => setSelectedEquipment(null)}
@@ -1832,7 +1803,7 @@ export default function App() {
         </div>
       )}
 
-      {/* ==================== МОДАЛКА НОВОЇ ЗАЯВКИ ==================== */}
+      {/* Модалка нової заявки */}
       {isModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
           <form
@@ -1849,7 +1820,6 @@ export default function App() {
                 <X className="w-5 h-5" />
               </button>
             </div>
-
             <div className="p-5 space-y-4">
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">
@@ -1867,7 +1837,6 @@ export default function App() {
                   ))}
                 </select>
               </div>
-
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">
                   Опис несправності *
@@ -1881,7 +1850,6 @@ export default function App() {
                   className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                 />
               </div>
-
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-600 mb-1">
@@ -1910,7 +1878,6 @@ export default function App() {
                 </div>
               </div>
             </div>
-
             <div className="p-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
               <button
                 type="button"
@@ -1930,8 +1897,8 @@ export default function App() {
         </div>
       )}
 
-      {/* ==================== МОДАЛКА НОВОЇ ТЕРИТОРІЇ (АДМІН) ==================== */}
-      {isTerritoryModalOpen && (
+      {/* Модалка нової території */}
+      {isTerritoryModalOpen && isAdminActive && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
           <form
             onSubmit={handleCreateTerritory}
@@ -1949,7 +1916,6 @@ export default function App() {
                 <X className="w-5 h-5" />
               </button>
             </div>
-
             <div className="p-5 space-y-4">
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">
@@ -1961,23 +1927,19 @@ export default function App() {
                   placeholder="Наприклад: Цех №2 (Фасування)"
                   value={newTerritory.name}
                   onChange={(e) => setNewTerritory({ ...newTerritory, name: e.target.value })}
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
                 />
               </div>
-
               <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  Код об’єкта
-                </label>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Код об’єкта</label>
                 <input
                   type="text"
                   placeholder="Наприклад: ТР-06"
                   value={newTerritory.code}
                   onChange={(e) => setNewTerritory({ ...newTerritory, code: e.target.value })}
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
                 />
               </div>
-
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">
                   Короткий опис
@@ -1989,11 +1951,10 @@ export default function App() {
                   onChange={(e) =>
                     setNewTerritory({ ...newTerritory, description: e.target.value })
                   }
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
                 />
               </div>
             </div>
-
             <div className="p-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
               <button
                 type="button"
@@ -2013,8 +1974,8 @@ export default function App() {
         </div>
       )}
 
-      {/* ==================== МОДАЛКА НОВОГО ОБЛАДНАННЯ (АДМІН) ==================== */}
-      {isEquipmentModalOpen && (
+      {/* Модалка нового обладнання */}
+      {isEquipmentModalOpen && isAdminActive && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
           <form
             onSubmit={handleCreateEquipment}
@@ -2032,7 +1993,6 @@ export default function App() {
                 <X className="w-5 h-5" />
               </button>
             </div>
-
             <div className="p-5 space-y-4">
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">
@@ -2044,15 +2004,12 @@ export default function App() {
                   placeholder="Наприклад: Частотник вентиляції №3"
                   value={newEquipment.name}
                   onChange={(e) => setNewEquipment({ ...newEquipment, name: e.target.value })}
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
                 />
               </div>
-
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">
-                    Напрям
-                  </label>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">Напрям</label>
                   <select
                     value={newEquipment.type}
                     onChange={(e) => setNewEquipment({ ...newEquipment, type: e.target.value })}
@@ -2073,11 +2030,10 @@ export default function App() {
                     onChange={(e) =>
                       setNewEquipment({ ...newEquipment, invNumber: e.target.value })
                     }
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
                   />
                 </div>
               </div>
-
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">
                   Територія
@@ -2094,7 +2050,6 @@ export default function App() {
                   ))}
                 </select>
               </div>
-
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-600 mb-1">
@@ -2105,13 +2060,11 @@ export default function App() {
                     placeholder="Siemens / Danfoss..."
                     value={newEquipment.model}
                     onChange={(e) => setNewEquipment({ ...newEquipment, model: e.target.value })}
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">
-                    Статус
-                  </label>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">Статус</label>
                   <select
                     value={newEquipment.status}
                     onChange={(e) => setNewEquipment({ ...newEquipment, status: e.target.value })}
@@ -2123,7 +2076,6 @@ export default function App() {
                 </div>
               </div>
             </div>
-
             <div className="p-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
               <button
                 type="button"
@@ -2143,7 +2095,7 @@ export default function App() {
         </div>
       )}
 
-      {/* ==================== МОДАЛКА ПЕРЕГЛЯДУ СТАТТІ БАЗИ ЗНАНЬ ==================== */}
+      {/* Модалка статті бази знань */}
       {selectedKnowledge && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-lg w-full shadow-xl border border-slate-200 overflow-hidden">
@@ -2165,7 +2117,8 @@ export default function App() {
             <div className="p-5 space-y-3 text-sm text-slate-700">
               <p className="font-medium text-slate-900">{selectedKnowledge.desc}</p>
               <p className="whitespace-pre-line text-slate-600 leading-relaxed">
-                {selectedKnowledge.content || 'Детальна інструкція буде додана в наступному оновленні.'}
+                {selectedKnowledge.content ||
+                  'Детальна інструкція буде додана в наступному оновленні.'}
               </p>
             </div>
             <div className="p-4 bg-slate-50 border-t border-slate-100 flex justify-end">
@@ -2181,7 +2134,7 @@ export default function App() {
         </div>
       )}
 
-      {/* ==================== МОДАЛКА ДОДАВАННЯ СТАТТІ В БАЗУ ЗНАНЬ (АДМІН) ==================== */}
+      {/* Модалка додавання статті в базу знань */}
       {isKnowledgeModalOpen && isAdminActive && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
           <form
@@ -2224,7 +2177,9 @@ export default function App() {
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">Короткий опис</label>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Короткий опис
+                </label>
                 <input
                   type="text"
                   placeholder="Коротко про що стаття..."
@@ -2234,7 +2189,9 @@ export default function App() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">Текст інструкції</label>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Текст інструкції
+                </label>
                 <textarea
                   rows={4}
                   placeholder="Кроки діагностики, параметри, посилання..."
@@ -2263,7 +2220,7 @@ export default function App() {
         </div>
       )}
 
-      {/* ==================== МОДАЛКА ДОДАВАННЯ В РЕЗЕРВ (АДМІН) ==================== */}
+      {/* Модалка додавання в резерв */}
       {isReserveModalOpen && isAdminActive && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
           <form
@@ -2282,7 +2239,6 @@ export default function App() {
                 <X className="w-5 h-5" />
               </button>
             </div>
-
             <div className="p-5 space-y-4">
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">
@@ -2294,15 +2250,12 @@ export default function App() {
                   placeholder="Наприклад: Автоматичний вимикач 3×63А"
                   value={newReserveItem.name}
                   onChange={(e) => setNewReserveItem({ ...newReserveItem, name: e.target.value })}
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500/20"
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
                 />
               </div>
-
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">
-                    Напрям
-                  </label>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">Напрям</label>
                   <select
                     value={newReserveItem.type}
                     onChange={(e) => setNewReserveItem({ ...newReserveItem, type: e.target.value })}
@@ -2324,11 +2277,10 @@ export default function App() {
                     onChange={(e) =>
                       setNewReserveItem({ ...newReserveItem, quantity: Number(e.target.value) })
                     }
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500/20"
+                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
                   />
                 </div>
               </div>
-
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-600 mb-1">
@@ -2349,9 +2301,7 @@ export default function App() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">
-                    Стан
-                  </label>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">Стан</label>
                   <select
                     value={newReserveItem.condition}
                     onChange={(e) =>
@@ -2365,7 +2315,6 @@ export default function App() {
                   </select>
                 </div>
               </div>
-
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">
                   Модель / інвентарний код резерву
@@ -2389,11 +2338,8 @@ export default function App() {
                   />
                 </div>
               </div>
-
               <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  Примітка
-                </label>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Примітка</label>
                 <input
                   type="text"
                   placeholder="Де лежить або під який вузол..."
@@ -2403,7 +2349,6 @@ export default function App() {
                 />
               </div>
             </div>
-
             <div className="p-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
               <button
                 type="button"
@@ -2423,7 +2368,7 @@ export default function App() {
         </div>
       )}
 
-      {/* ==================== МОДАЛКА АВТОРИЗАЦІЇ ==================== */}
+      {/* Модалка авторизації / зміни користувача */}
       {isAuthModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
           <form
@@ -2446,6 +2391,7 @@ export default function App() {
                 type="button"
                 onClick={() => {
                   setIsAddUserOpen(false);
+                  setEditingUserId(null);
                   setAuthError('');
                   setIsAuthModalOpen(false);
                 }}
@@ -2467,7 +2413,7 @@ export default function App() {
                 </div>
               )}
 
-              {currentUser?.role === 'admin' && isAdmin && (
+              {isAdminActive && (
                 <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-amber-50/70 border border-amber-200/80">
                   <span className="text-[11px] font-semibold text-amber-900">
                     Керування акаунтами ({users.length})
@@ -2488,7 +2434,7 @@ export default function App() {
                 </div>
               )}
 
-              {currentUser?.role === 'admin' && isAdmin && !isAddUserOpen && (
+              {isAdminActive && !isAddUserOpen && (
                 <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
                   {users.map((u) => {
                     const isEditing = editingUserId === u.id;
@@ -2576,7 +2522,7 @@ export default function App() {
                 </div>
               )}
 
-              {isAddUserOpen && currentUser?.role === 'admin' ? (
+              {isAddUserOpen && isAdminActive ? (
                 <>
                   <div>
                     <label className="block text-xs font-semibold text-slate-600 mb-1">
@@ -2588,10 +2534,9 @@ export default function App() {
                       placeholder="Наприклад: Сидоренко П. (Електромонтер)"
                       value={newUserName}
                       onChange={(e) => setNewUserName(e.target.value)}
-                      className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                      className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
                     />
                   </div>
-
                   <div>
                     <label className="block text-xs font-semibold text-slate-600 mb-1">
                       Роль у системі
@@ -2607,7 +2552,6 @@ export default function App() {
                       <option value="admin">Адміністратор / Підтверджувач</option>
                     </select>
                   </div>
-
                   <div>
                     <label className="block text-xs font-semibold text-slate-600 mb-1">
                       PIN-код доступу (мін. 4 символи) *
@@ -2619,7 +2563,7 @@ export default function App() {
                       placeholder="Наприклад: 2468"
                       value={newUserPin}
                       onChange={(e) => setNewUserPin(e.target.value)}
-                      className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                      className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
                     />
                   </div>
                 </>
@@ -2644,7 +2588,6 @@ export default function App() {
                       ))}
                     </select>
                   </div>
-
                   <div>
                     <label className="block text-xs font-semibold text-slate-600 mb-1">
                       PIN-код доступу *
@@ -2655,7 +2598,7 @@ export default function App() {
                       placeholder="Введіть PIN (наприклад: 1234 або 0000)"
                       value={authPin}
                       onChange={(e) => setAuthPin(e.target.value)}
-                      className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                      className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
                     />
                     <p className="text-[11px] text-slate-400 mt-1.5">
                       Демо-PIN: <b>Адмін</b> <code>1234</code>, <b>Інженер</b> <code>2222</code>,{' '}
@@ -2671,6 +2614,7 @@ export default function App() {
                 type="button"
                 onClick={() => {
                   setIsAddUserOpen(false);
+                  setEditingUserId(null);
                   setAuthError('');
                   setIsAuthModalOpen(false);
                 }}
