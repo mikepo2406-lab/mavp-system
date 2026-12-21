@@ -1,0 +1,2701 @@
+import React, { useState, useMemo } from 'react';
+import {
+  LayoutDashboard,
+  MapPin,
+  Cpu,
+  ClipboardList,
+  BookOpen,
+  Settings,
+  Plus,
+  Search,
+  Zap,
+  Gauge,
+  AlertTriangle,
+  CheckCircle2,
+  Clock,
+  QrCode,
+  X,
+  ShieldCheck,
+  Shield,
+  Wrench,
+  FileText,
+  ChevronRight,
+  Building2,
+  LogIn,
+  LogOut,
+  UserCheck,
+  Lock,
+  UserPlus,
+  PackageCheck,
+  ArrowRightLeft,
+} from 'lucide-react';
+
+// Початковий довідник територій
+const INITIAL_TERRITORIES = [
+  {
+    id: 'Цех №1',
+    name: 'Цех №1',
+    code: 'ТР-01',
+    description: 'Основне виробництво: лінії, двигуни, частотні перетворювачі та ПЛК.',
+  },
+  {
+    id: 'Котельня',
+    name: 'Котельня',
+    code: 'ТР-02',
+    description: 'Парові та водогрійні котли, датчики тиску, температури й газоаналізатори.',
+  },
+  {
+    id: 'Насосна станція',
+    name: 'Насосна станція',
+    code: 'ТР-03',
+    description: 'Мережеві та підживлювальні насоси, АВР, датчики рівня та витрати.',
+  },
+  {
+    id: 'Підстанція / РУ-10кВ',
+    name: 'Підстанція / РУ-10кВ',
+    code: 'ТР-04',
+    description: 'Силові трансформатори, комірки КСО, релейний захист і облік електроенергії.',
+  },
+  {
+    id: 'Складський комплекс',
+    name: 'Складський комплекс',
+    code: 'ТР-05',
+    description: 'Освітлення, ворота, вентиляція, щити ВРП та датчики мікроклімату.',
+  },
+];
+
+// Початковий реєстр обладнання
+const INITIAL_EQUIPMENT = [
+  {
+    id: 'eq-1',
+    name: 'Частотний перетворювач ПЧ-1 (Конвеєр)',
+    invNumber: 'ЕЛ-1042',
+    type: 'Електрочастина',
+    location: 'Цех №1',
+    model: 'Danfoss VLT FC 302 (15 кВт)',
+    status: 'В роботі',
+    params: [
+      { label: 'Напруга живлення', value: '3×380 В, 50 Гц' },
+      { label: 'Номінальний струм', value: '32 А' },
+      { label: 'Інтерфейс зв’язку', value: 'Modbus RTU (RS-485)' },
+    ],
+    history: [
+      { date: '12.11.2026', desc: 'Чистка радіатора охолодження, перевірка клем', tech: 'Іванов О.' },
+      { date: '04.09.2026', desc: 'Заміна вентилятора охолодження', tech: 'Петренко В.' },
+    ],
+  },
+  {
+    id: 'eq-2',
+    name: 'Датчик тиску пари PT-101',
+    invNumber: 'КВП-2015',
+    type: 'КВПіА',
+    location: 'Котельня',
+    model: 'Siemens SITRANS P200 (0–16 бар)',
+    status: 'Потребує уваги',
+    params: [
+      { label: 'Вихідний сигнал', value: '4–20 мА' },
+      { label: 'Діапазон вимірювання', value: '0...16 бар' },
+      { label: 'Похибка', value: '±0.25%' },
+    ],
+    history: [
+      { date: '18.12.2026', desc: 'Зафіксовано дрейф нуля +0.4 бар', tech: 'Коваленко С.' },
+      { date: '01.08.2026', desc: 'Планова повірка в лабораторії', tech: 'Коваленко С.' },
+    ],
+  },
+  {
+    id: 'eq-3',
+    name: 'ПЛК шафи керування котлом №2',
+    invNumber: 'КВП-2004',
+    type: 'КВПіА',
+    location: 'Котельня',
+    model: 'Siemens S7-1200 CPU 1214C',
+    status: 'В роботі',
+    params: [
+      { label: 'Живлення', value: '24 В DC' },
+      { label: 'Входи / Виходи', value: '14 DI / 10 DO / 2 AI' },
+      { label: 'Мережа', value: 'PROFINET (192.168.10.22)' },
+    ],
+    history: [
+      { date: '10.10.2026', desc: 'Резервне копіювання проєкту та архівів', tech: 'Мельник А.' },
+    ],
+  },
+  {
+    id: 'eq-4',
+    name: 'Асинхронний двигун насоса Н-3',
+    invNumber: 'ЕЛ-1108',
+    type: 'Електрочастина',
+    location: 'Насосна станція',
+    model: 'АІР160M4 (18.5 кВт, 1500 об/хв)',
+    status: 'В роботі',
+    params: [
+      { label: 'Схема з’єднання', value: 'Трикутник (Δ) 380 В' },
+      { label: 'Ізоляція', value: 'Клас F, опір > 100 МОм' },
+      { label: 'Підшипники', value: '6309-2Z / 6309-2Z' },
+    ],
+    history: [
+      { date: '02.12.2026', desc: 'Замір вібрації та температури підшипників — норма', tech: 'Іванов О.' },
+    ],
+  },
+  {
+    id: 'eq-5',
+    name: 'Реле захисту та автоматики РЗА-1',
+    invNumber: 'ЕЛ-0012',
+    type: 'Електрочастина',
+    location: 'Підстанція / РУ-10кВ',
+    model: 'Schneider Easergy P3U30',
+    status: 'В роботі',
+    params: [
+      { label: 'Оперативний струм', value: '220 В DC' },
+      { label: 'Струмові входи', value: '1 А / 5 А' },
+      { label: 'Протокол', value: 'IEC 61850 / Modbus TCP' },
+    ],
+    history: [
+      { date: '15.09.2026', desc: 'Перевірка уставок МСЗ та АВР', tech: 'Петренко В.' },
+    ],
+  },
+  {
+    id: 'eq-6',
+    name: 'Датчик температури та вологості С-1',
+    invNumber: 'КВП-3041',
+    type: 'КВПіА',
+    location: 'Складський комплекс',
+    model: 'ОВЕН ПВТ110-Н4',
+    status: 'В роботі',
+    params: [
+      { label: 'Вихід', value: '2 × 4–20 мА / RS-485' },
+      { label: 'Температура', value: '-40...+80 °C' },
+      { label: 'Вологість', value: '0...100% RH' },
+    ],
+    history: [
+      { date: '20.11.2026', desc: 'Порівняння показів із еталонним термогігрометром', tech: 'Коваленко С.' },
+    ],
+  },
+];
+
+// Початковий журнал заявок
+const INITIAL_TICKETS = [
+  {
+    id: 'TK-101',
+    equipmentId: 'eq-2',
+    equipmentName: 'Датчик тиску пари PT-101',
+    location: 'Котельня',
+    type: 'КВПіА',
+    description: 'Завищені покази тиску на 0.4 бар відносно контрольного манометра.',
+    priority: 'Високий',
+    status: 'Нова',
+    assignee: 'Коваленко С.',
+    createdAt: '20.12.2026',
+  },
+  {
+    id: 'TK-102',
+    equipmentId: 'eq-1',
+    equipmentName: 'Частотний перетворювач ПЧ-1 (Конвеєр)',
+    location: 'Цех №1',
+    type: 'Електрочастина',
+    description: 'Періодично з’являється попередження про перегрів радіатора (Alarm 29).',
+    priority: 'Середній',
+    status: 'В роботі',
+    assignee: 'Іванов О.',
+    createdAt: '19.12.2026',
+  },
+  {
+    id: 'TK-103',
+    equipmentId: 'eq-4',
+    equipmentName: 'Асинхронний двигун насоса Н-3',
+    location: 'Насосна станція',
+    type: 'Електрочастина',
+    description: 'Планова протяжка клем у коробці виводів та замір опору ізоляції.',
+    priority: 'Низький',
+    status: 'Виконано',
+    assignee: 'Петренко В.',
+    createdAt: '15.12.2026',
+  },
+];
+
+// База знань / документація
+const KNOWLEDGE_BASE = [
+  {
+    id: 'kb-1',
+    title: 'Коди помилок Danfoss VLT FC 302',
+    category: 'Електрочастина',
+    desc: 'Основні аварії (Alarm 14, 16, 29, 34) та порядок їх діагностики.',
+  },
+  {
+    id: 'kb-2',
+    title: 'Калібрування датчиків 4–20 мА',
+    category: 'КВПіА',
+    desc: 'Покрокова інструкція перевірки струмової петлі калібратором.',
+  },
+  {
+    id: 'kb-3',
+    title: 'Таблиця регістрів Modbus RTU (Котельня)',
+    category: 'КВПіА',
+    desc: 'Адреси параметрів тиску, температури та аварійних бітів ПЛК S7-1200.',
+  },
+  {
+    id: 'kb-4',
+    title: 'Однолінійна схема РУ-10кВ та АВР',
+    category: 'Електрочастина',
+    desc: 'Актуальна редакція схеми електропостачання та уставок захисту.',
+  },
+];
+
+// Початкова база резервного обладнання (доступна лише під Адміністратором)
+const INITIAL_RESERVE_EQUIPMENT = [
+  {
+    id: 'res-1',
+    name: 'Датчик тиску пари PT-101 (резерв)',
+    invNumber: 'РЗ-КВП-01',
+    type: 'КВПіА',
+    location: 'Котельня',
+    model: 'Siemens SITRANS P200 (0–16 бар)',
+    quantity: 2,
+    condition: 'Новий',
+    notes: 'У заводській упаковці, готовий до заміни на котлі.',
+  },
+  {
+    id: 'res-2',
+    name: 'Вентилятор охолодження частотника',
+    invNumber: 'РЗ-ЕЛ-04',
+    type: 'Електрочастина',
+    location: 'Цех №1',
+    model: 'Danfoss 130B2905 (24V DC)',
+    quantity: 3,
+    condition: 'Новий',
+    notes: 'Підходить для ПЧ серії VLT FC 302.',
+  },
+  {
+    id: 'res-3',
+    name: 'Модуль дискретних входів DI14',
+    invNumber: 'РЗ-КВП-09',
+    type: 'КВПіА',
+    location: 'Котельня',
+    model: 'Siemens SIMATIC S7-1200',
+    quantity: 1,
+    condition: 'Перевірений',
+    notes: 'Зберігається в антистатичному пакеті.',
+  },
+];
+
+// Демо-акаунти для авторизації (подача заявок та підтвердження)
+const DEMO_USERS = [
+  {
+    id: 'u-admin',
+    name: 'Полинько М. (M&AVP) ',
+    role: 'admin',
+    roleLabel: 'Адміністратор / Підтверджувач',
+    pin: '1234',
+  },
+  {
+    id: 'u-engineer',
+    name: 'Коваленко С. (Інженер КВПіА)',
+    role: 'engineer',
+    roleLabel: 'Інженер (заявки, база знань, резерв)',
+    pin: '2222',
+  },
+  {
+    id: 'u-electrician',
+    name: 'Петренко В. (Електромонтер)',
+    role: 'electrician',
+    roleLabel: 'Електромонтер (заявки, база знань, резерв)',
+    pin: '3333',
+  },
+  {
+    id: 'u-tech',
+    name: 'Сидоренко М. (Оператор зміни)',
+    role: 'requester',
+    roleLabel: 'Заявник (подача заявок)',
+    pin: '0000',
+  },
+];
+
+// Допоміжна функція підпису ролі для створення/редагування акаунтів
+const getRoleLabel = (role) => {
+  if (role === 'admin') return 'Адміністратор / Підтверджувач';
+  if (role === 'engineer') return 'Інженер (заявки, база знань, резерв)';
+  if (role === 'electrician') return 'Електромонтер (заявки, база знань, резерв)';
+  return 'Заявник (подача заявок)';
+};
+
+export default function App() {
+  const [activeTab, setActiveTab] = useState('dashboard'); // dashboard | territories | equipment | reserve | tickets | knowledge
+  const [currentUser, setCurrentUser] = useState(DEMO_USERS[0]); // Авторизований користувач
+  const [users, setUsers] = useState(DEMO_USERS); // Список користувачів (додавання лише під адміном)
+  const [isAdmin, setIsAdmin] = useState(true); // Режим адміністратора
+  const [selectedTerritory, setSelectedTerritory] = useState('Усі');
+  const [territories, setTerritories] = useState(INITIAL_TERRITORIES);
+  const [equipmentList, setEquipmentList] = useState(INITIAL_EQUIPMENT);
+  const [reserveList, setReserveList] = useState(INITIAL_RESERVE_EQUIPMENT);
+  const [tickets, setTickets] = useState(INITIAL_TICKETS);
+
+  // Фільтри Реєстру обладнання
+  const [searchQuery, setSearchQuery] = useState('');
+  const [typeFilter, setTypeFilter] = useState('Усі');
+  const [selectedEquipment, setSelectedEquipment] = useState(null);
+
+  // Модальне вікно нової заявки
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [newTicket, setNewTicket] = useState({
+    equipmentId: INITIAL_EQUIPMENT[0].id,
+    description: '',
+    priority: 'Середній',
+    assignee: 'Іванов О.',
+  });
+
+  // Модальне вікно нової території (Адмін)
+  const [isTerritoryModalOpen, setIsTerritoryModalOpen] = useState(false);
+  const [newTerritory, setNewTerritory] = useState({
+    name: '',
+    code: '',
+    description: '',
+  });
+
+  // Модальне вікно нового обладнання (Адмін)
+  const [isEquipmentModalOpen, setIsEquipmentModalOpen] = useState(false);
+  const [newEquipment, setNewEquipment] = useState({
+    name: '',
+    invNumber: '',
+    type: 'Електрочастина',
+    location: INITIAL_TERRITORIES[0].id,
+    model: '',
+    status: 'В роботі',
+  });
+
+  // Модальне вікно авторизації
+  const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+  const [authUserId, setAuthUserId] = useState(DEMO_USERS[0].id);
+  const [authPin, setAuthPin] = useState('');
+  const [authError, setAuthError] = useState('');
+  const [authNotice, setAuthNotice] = useState('');
+
+  // База знань (динамічний список) та модалка додавання статті (Адмін)
+  const [knowledgeBase, setKnowledgeBase] = useState(KNOWLEDGE_BASE);
+  const [selectedKnowledge, setSelectedKnowledge] = useState(null);
+  const [isKnowledgeModalOpen, setIsKnowledgeModalOpen] = useState(false);
+  const [newKnowledge, setNewKnowledge] = useState({
+    title: '',
+    category: 'Електрочастина',
+    desc: '',
+    content: '',
+  });
+
+  // Форма додавання користувача (тільки під адміном)
+  const [isAddUserOpen, setIsAddUserOpen] = useState(false);
+  const [newUserName, setNewUserName] = useState('');
+  const [newUserRole, setNewUserRole] = useState('requester');
+  const [newUserPin, setNewUserPin] = useState('');
+
+  // Редагування / видалення користувачів (тільки під адміном)
+  const [editingUserId, setEditingUserId] = useState(null);
+  const [editUserName, setEditUserName] = useState('');
+  const [editUserRole, setEditUserRole] = useState('requester');
+  const [editUserPin, setEditUserPin] = useState('');
+
+  // Модальне вікно додавання в базу резервного обладнання (тільки під Адміном)
+  const [isReserveModalOpen, setIsReserveModalOpen] = useState(false);
+  const [newReserveItem, setNewReserveItem] = useState({
+    name: '',
+    invNumber: '',
+    type: 'Електрочастина',
+    location: INITIAL_TERRITORIES[0].id,
+    model: '',
+    quantity: 1,
+    condition: 'Новий',
+    notes: '',
+  });
+
+  // Чи активний режим адміністратора з перевіркою ролі
+  const isAdminActive = Boolean(isAdmin && currentUser?.role === 'admin');
+
+  // Чи є доступ до бази резервного обладнання (Адмін, Інженер, Електромонтер)
+  const canViewReserve = Boolean(
+    currentUser && ['admin', 'engineer', 'electrician'].includes(currentUser.role)
+  );
+
+  // Чи є доступ до бази знань (Адмін, Інженер, Електромонтер)
+  const canViewKnowledge = Boolean(
+    currentUser && ['admin', 'engineer', 'electrician'].includes(currentUser.role)
+  );
+
+  // Чи може поточний користувач змінювати склад/кількість резерву (лише Адмін)
+  const canManageReserve = isAdminActive;
+
+  // Чи може поточний користувач підтверджувати заявки
+  const canApproveTickets = Boolean(currentUser && (currentUser.role === 'admin' || isAdmin));
+
+  // Фільтрація за глобально обраною територією
+  const visibleEquipment = useMemo(() => {
+    if (selectedTerritory === 'Усі') return equipmentList;
+    return equipmentList.filter((eq) => eq.location === selectedTerritory);
+  }, [equipmentList, selectedTerritory]);
+
+  const visibleTickets = useMemo(() => {
+    if (selectedTerritory === 'Усі') return tickets;
+    return tickets.filter((tk) => tk.location === selectedTerritory);
+  }, [tickets, selectedTerritory]);
+
+  const visibleReserve = useMemo(() => {
+    if (selectedTerritory === 'Усі') return reserveList;
+    return reserveList.filter((item) => item.location === selectedTerritory);
+  }, [reserveList, selectedTerritory]);
+
+  // Пошук і фільтрація за напрямом у Реєстрі обладнання
+  const filteredEquipment = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    return visibleEquipment.filter((eq) => {
+      const matchesType = typeFilter === 'Усі' || eq.type === typeFilter;
+      const matchesQuery =
+        !query ||
+        eq.name.toLowerCase().includes(query) ||
+        eq.invNumber.toLowerCase().includes(query) ||
+        eq.model.toLowerCase().includes(query);
+      return matchesType && matchesQuery;
+    });
+  }, [visibleEquipment, typeFilter, searchQuery]);
+
+  // Метрики для дашборду та навігації
+  const stats = useMemo(() => {
+    const openTickets = visibleTickets.filter((tk) => tk.status !== 'Виконано').length;
+    const criticalTickets = visibleTickets.filter(
+      (tk) => tk.priority === 'Високий' && tk.status !== 'Виконано'
+    ).length;
+    const electroCount = visibleEquipment.filter((eq) => eq.type === 'Електрочастина').length;
+    const kvpCount = visibleEquipment.filter((eq) => eq.type === 'КВПіА').length;
+    return { openTickets, criticalTickets, electroCount, kvpCount };
+  }, [visibleTickets, visibleEquipment]);
+
+  // Відкрити модалку заявки (вимагає авторизації заявника або адміна)
+  const openCreateTicketModal = (eqId) => {
+    if (!currentUser) {
+      setAuthError('Увійдіть у систему, щоб подати заявку.');
+      setIsAuthModalOpen(true);
+      return;
+    }
+    const defaultEq =
+      eqId ||
+      visibleEquipment[0]?.id ||
+      equipmentList[0]?.id ||
+      '';
+    setNewTicket({
+      equipmentId: defaultEq,
+      description: '',
+      priority: 'Середній',
+      assignee: currentUser.name.split(' ')[0] + ' ' + (currentUser.name.split(' ')[1] || ''),
+    });
+    setIsModalOpen(true);
+  };
+
+  // Створити заявку
+  const handleCreateTicket = (e) => {
+    e.preventDefault();
+    if (!currentUser) {
+      setIsAuthModalOpen(true);
+      return;
+    }
+    if (!newTicket.description.trim()) return;
+    const eq = equipmentList.find((item) => item.id === newTicket.equipmentId) || equipmentList[0];
+    const created = {
+      id: `TK-${Math.floor(104 + Math.random() * 890)}`,
+      equipmentId: eq ? eq.id : '',
+      equipmentName: eq ? eq.name : 'Не вказано',
+      location: eq ? eq.location : selectedTerritory !== 'Усі' ? selectedTerritory : territories[0]?.id || '',
+      type: eq ? eq.type : 'Електрочастина',
+      description: newTicket.description.trim(),
+      priority: newTicket.priority,
+      status: 'Нова',
+      approvedBy: null,
+      author: currentUser.name,
+      assignee: newTicket.assignee,
+      createdAt: new Date().toLocaleDateString('uk-UA'),
+    };
+    setTickets((prev) => [created, ...prev]);
+    setIsModalOpen(false);
+    setActiveTab('tickets');
+  };
+
+  // Зміна статусу заявки (тільки для підтверджувачів / адмінів)
+  const handleStatusChange = (ticketId, nextStatus) => {
+    if (!canApproveTickets) {
+      setAuthError('Підтверджувати та змінювати статус заявок може лише авторизований підтверджувач або адміністратор.');
+      setIsAuthModalOpen(true);
+      return;
+    }
+    setTickets((prev) =>
+      prev.map((tk) =>
+        tk.id === ticketId
+          ? {
+              ...tk,
+              status: nextStatus,
+              approvedBy: nextStatus === 'Виконано' ? currentUser?.name || 'Адмін' : tk.approvedBy,
+            }
+          : tk
+      )
+    );
+  };
+
+  // Підтвердити заявку одним кліком
+  const handleApproveTicket = (ticketId) => {
+    if (!canApproveTickets) {
+      setAuthError('Увійдіть як адміністратор або підтверджувач, щоб підтвердити заявку.');
+      setIsAuthModalOpen(true);
+      return;
+    }
+    setTickets((prev) =>
+      prev.map((tk) =>
+        tk.id === ticketId
+          ? { ...tk, status: 'В роботі', approvedBy: currentUser?.name || 'Адмін' }
+          : tk
+      )
+    );
+  };
+
+  // Авторизація користувача
+  const handleLogin = (e) => {
+    e.preventDefault();
+    const user = users.find((u) => u.id === authUserId);
+    if (!user) return;
+    if (authPin.trim() !== user.pin) {
+      setAuthError(`Невірний PIN-код. Підказка для демо: ${user.pin}`);
+      return;
+    }
+    setCurrentUser(user);
+    // Режим Адміна активується одразу після входу адміністратора
+    setIsAdmin(user.role === 'admin');
+    setAuthPin('');
+    setAuthError('');
+    setAuthNotice('');
+    setIsAddUserOpen(false);
+    setIsAuthModalOpen(false);
+  };
+
+  // Додавання нового користувача (тільки під адміном)
+  const handleAddUser = (e) => {
+    e.preventDefault();
+    if (!currentUser || currentUser.role !== 'admin' || !isAdmin) {
+      setAuthError('Додавати користувачів може лише авторизований адміністратор у режимі Адміна.');
+      return;
+    }
+    const trimmedName = newUserName.trim();
+    const trimmedPin = newUserPin.trim();
+    if (!trimmedName || trimmedPin.length < 4) {
+      setAuthError('Вкажіть ПІБ/посаду та PIN-код (мінімум 4 символи).');
+      return;
+    }
+    const createdUser = {
+      id: `u-${Date.now().toString().slice(-5)}`,
+      name: trimmedName,
+      role: newUserRole,
+      roleLabel: getRoleLabel(newUserRole),
+      pin: trimmedPin,
+    };
+    setUsers((prev) => [...prev, createdUser]);
+    setAuthUserId(createdUser.id);
+    setNewUserName('');
+    setNewUserPin('');
+    setNewUserRole('requester');
+    setAuthError('');
+    setAuthNotice(`Користувача «${createdUser.name}» додано (PIN: ${createdUser.pin}).`);
+    setIsAddUserOpen(false);
+  };
+
+  // Почати редагування користувача (тільки під адміном)
+  const handleStartEditUser = (user) => {
+    if (!currentUser || currentUser.role !== 'admin' || !isAdmin) {
+      setAuthError('Редагувати користувачів може лише адміністратор.');
+      return;
+    }
+    setAuthError('');
+    setAuthNotice('');
+    setEditingUserId(user.id);
+    setEditUserName(user.name);
+    setEditUserRole(user.role);
+    setEditUserPin(user.pin);
+  };
+
+  // Зберегти зміни користувача (тільки під адміном)
+  const handleSaveEditUser = (e) => {
+    e.preventDefault();
+    if (!currentUser || currentUser.role !== 'admin' || !isAdmin) {
+      setAuthError('Змінювати дані користувачів може лише адміністратор.');
+      return;
+    }
+    const trimmedName = editUserName.trim();
+    const trimmedPin = editUserPin.trim();
+    if (!trimmedName || trimmedPin.length < 4) {
+      setAuthError('Вкажіть ПІБ/посаду та PIN-код (мінімум 4 символи).');
+      return;
+    }
+
+    const adminCount = users.filter((u) => u.role === 'admin').length;
+    const targetUser = users.find((u) => u.id === editingUserId);
+    if (targetUser?.role === 'admin' && editUserRole !== 'admin' && adminCount <= 1) {
+      setAuthError('Неможливо забрати роль адміністратора в останнього адміна.');
+      return;
+    }
+
+    const updatedRoleLabel = getRoleLabel(editUserRole);
+
+    setUsers((prev) =>
+      prev.map((u) =>
+        u.id === editingUserId
+          ? { ...u, name: trimmedName, role: editUserRole, roleLabel: updatedRoleLabel, pin: trimmedPin }
+          : u
+      )
+    );
+
+    if (currentUser.id === editingUserId) {
+      setCurrentUser((prev) =>
+        prev
+          ? { ...prev, name: trimmedName, role: editUserRole, roleLabel: updatedRoleLabel, pin: trimmedPin }
+          : prev
+      );
+      if (editUserRole !== 'admin') {
+        setIsAdmin(false);
+      }
+    }
+
+    setEditingUserId(null);
+    setAuthError('');
+    setAuthNotice(`Дані користувача «${trimmedName}» оновлено.`);
+  };
+
+  // Видалити користувача (тільки під адміном)
+  const handleDeleteUser = (userId) => {
+    if (!currentUser || currentUser.role !== 'admin' || !isAdmin) {
+      setAuthError('Видаляти користувачів може лише адміністратор.');
+      return;
+    }
+    const target = users.find((u) => u.id === userId);
+    if (!target) return;
+
+    if (users.length <= 1) {
+      setAuthError('Неможливо видалити єдиного користувача в системі.');
+      return;
+    }
+
+    const adminCount = users.filter((u) => u.role === 'admin').length;
+    if (target.role === 'admin' && adminCount <= 1) {
+      setAuthError('Неможливо видалити останнього адміністратора.');
+      return;
+    }
+
+    const remaining = users.filter((u) => u.id !== userId);
+    setUsers(remaining);
+
+    if (authUserId === userId) {
+      setAuthUserId(remaining[0].id);
+    }
+    if (editingUserId === userId) {
+      setEditingUserId(null);
+    }
+    if (currentUser.id === userId) {
+      setCurrentUser(null);
+      setIsAdmin(false);
+    }
+
+    setAuthError('');
+    setAuthNotice(`Користувача «${target.name}» видалено.`);
+  };
+
+  // Вихід з акаунту
+  const handleLogout = () => {
+    setCurrentUser(null);
+    setIsAdmin(false);
+  };
+
+  // Додати територію (Адмін)
+  const handleCreateTerritory = (e) => {
+    e.preventDefault();
+    if (!newTerritory.name.trim()) return;
+    const id = newTerritory.name.trim();
+    const created = {
+      id,
+      name: id,
+      code: newTerritory.code.trim() || `ТР-0${territories.length + 1}`,
+      description: newTerritory.description.trim() || 'Виробнича дільниця / об’єкт підприємства.',
+    };
+    setTerritories((prev) => [...prev, created]);
+    setNewTerritory({ name: '', code: '', description: '' });
+    setIsTerritoryModalOpen(false);
+  };
+
+  // Видалити територію (Адмін)
+  const [territoryError, setTerritoryError] = useState('');
+
+  const handleDeleteTerritory = (e, territoryId) => {
+    e.stopPropagation();
+    if (!isAdmin || currentUser?.role !== 'admin') {
+      setAuthError('Видаляти території може лише адміністратор.');
+      setIsAuthModalOpen(true);
+      return;
+    }
+
+    const hasEquipment = equipmentList.some((eq) => eq.location === territoryId);
+    const hasTickets = tickets.some((tk) => tk.location === territoryId);
+    if (hasEquipment || hasTickets) {
+      setTerritoryError(
+        `Неможливо видалити «${territoryId}»: до неї прив’язане обладнання або заявки.`
+      );
+      return;
+    }
+
+    setTerritoryError('');
+    setTerritories((prev) => prev.filter((t) => t.id !== territoryId));
+    if (selectedTerritory === territoryId) {
+      setSelectedTerritory('Усі');
+    }
+  };
+
+  // Додати обладнання (Адмін)
+  const handleCreateEquipment = (e) => {
+    e.preventDefault();
+    if (!newEquipment.name.trim()) return;
+    const created = {
+      id: `eq-${Date.now().toString().slice(-4)}`,
+      name: newEquipment.name.trim(),
+      invNumber:
+        newEquipment.invNumber.trim() ||
+        `${newEquipment.type === 'КВПіА' ? 'КВП' : 'ЕЛ'}-${Math.floor(1000 + Math.random() * 9000)}`,
+      type: newEquipment.type,
+      location: newEquipment.location,
+      model: newEquipment.model.trim() || 'Модель не вказана',
+      status: newEquipment.status,
+      params: [
+        { label: 'Статус', value: newEquipment.status },
+        { label: 'Тип обліку', value: newEquipment.type },
+      ],
+      history: [
+        {
+          date: new Date().toLocaleDateString('uk-UA'),
+          desc: 'Додано до реєстру (Адміністратор)',
+          tech: 'Адмін',
+        },
+      ],
+    };
+    setEquipmentList((prev) => [created, ...prev]);
+    setNewEquipment({
+      name: '',
+      invNumber: '',
+      type: 'Електрочастина',
+      location: territories[0]?.id || '',
+      model: '',
+      status: 'В роботі',
+    });
+    setIsEquipmentModalOpen(false);
+  };
+
+  // Додати статтю в базу знань (Адмін)
+  const handleCreateKnowledge = (e) => {
+    e.preventDefault();
+    if (!isAdmin || currentUser?.role !== 'admin') {
+      setAuthError('Додавати статті в базу знань може лише адміністратор.');
+      setIsAuthModalOpen(true);
+      return;
+    }
+    if (!newKnowledge.title.trim()) return;
+    const created = {
+      id: `kb-${Date.now().toString().slice(-4)}`,
+      title: newKnowledge.title.trim(),
+      category: newKnowledge.category,
+      desc: newKnowledge.desc.trim() || 'Інструкція / технічна довідка.',
+      content: newKnowledge.content.trim() || 'Детальний текст інструкції ще не заповнено.',
+    };
+    setKnowledgeBase((prev) => [created, ...prev]);
+    setNewKnowledge({
+      title: '',
+      category: 'Електрочастина',
+      desc: '',
+      content: '',
+    });
+    setIsKnowledgeModalOpen(false);
+  };
+
+  // Додати одиницю в базу резервного обладнання (тільки Адмін)
+  const handleCreateReserveItem = (e) => {
+    e.preventDefault();
+    if (!isAdminActive) {
+      setAuthError('Керувати базою резервного обладнання може лише адміністратор.');
+      setIsAuthModalOpen(true);
+      return;
+    }
+    if (!newReserveItem.name.trim()) return;
+    const qty = Math.max(1, Number(newReserveItem.quantity) || 1);
+    const created = {
+      id: `res-${Date.now().toString().slice(-4)}`,
+      name: newReserveItem.name.trim(),
+      invNumber:
+        newReserveItem.invNumber.trim() ||
+        `РЗ-${newReserveItem.type === 'КВПіА' ? 'КВП' : 'ЕЛ'}-${Math.floor(10 + Math.random() * 89)}`,
+      type: newReserveItem.type,
+      location: newReserveItem.location || territories[0]?.id || '',
+      model: newReserveItem.model.trim() || 'Модель не вказана',
+      quantity: qty,
+      condition: newReserveItem.condition,
+      notes: newReserveItem.notes.trim() || 'Резервна одиниця на складі.',
+    };
+    setReserveList((prev) => [created, ...prev]);
+    setNewReserveItem({
+      name: '',
+      invNumber: '',
+      type: 'Електрочастина',
+      location: territories[0]?.id || '',
+      model: '',
+      quantity: 1,
+      condition: 'Новий',
+      notes: '',
+    });
+    setIsReserveModalOpen(false);
+  };
+
+  // Зміна кількості резерву (тільки Адмін)
+  const handleAdjustReserveQty = (itemId, delta) => {
+    if (!isAdminActive) return;
+    setReserveList((prev) =>
+      prev
+        .map((item) =>
+          item.id === itemId ? { ...item, quantity: Math.max(0, item.quantity + delta) } : item
+        )
+        .filter((item) => item.quantity > 0)
+    );
+  };
+
+  // Видати резерв у роботу (перенести в основний реєстр обладнання, тільки Адмін)
+  const handleIssueReserveToEquipment = (itemId) => {
+    if (!isAdminActive) return;
+    const item = reserveList.find((r) => r.id === itemId);
+    if (!item || item.quantity <= 0) return;
+
+    const promotedEquipment = {
+      id: `eq-${Date.now().toString().slice(-4)}`,
+      name: item.name.replace(/\s*\(резерв\)\s*$/i, ''),
+      invNumber: item.invNumber,
+      type: item.type,
+      location: item.location,
+      model: item.model,
+      status: 'В роботі',
+      params: [
+        { label: 'Стан при видачі', value: item.condition },
+        { label: 'Джерело', value: 'База резерву' },
+      ],
+      history: [
+        {
+          date: new Date().toLocaleDateString('uk-UA'),
+          desc: `Видано з бази резервного обладнання (${item.notes || 'без приміток'})`,
+          tech: currentUser?.name || 'Адмін',
+        },
+      ],
+    };
+
+    setEquipmentList((prev) => [promotedEquipment, ...prev]);
+    setReserveList((prev) =>
+      prev
+        .map((r) => (r.id === itemId ? { ...r, quantity: r.quantity - 1 } : r))
+        .filter((r) => r.quantity > 0)
+    );
+  };
+
+  const navItems = useMemo(() => {
+    const base = [
+      { id: 'dashboard', label: 'Дашборд', icon: LayoutDashboard },
+      { id: 'territories', label: 'Території', icon: MapPin },
+      { id: 'equipment', label: 'Обладнання', icon: Cpu },
+    ];
+    if (canViewReserve) {
+      base.push({
+        id: 'reserve',
+        label: 'Резерв',
+        icon: PackageCheck,
+        badge: visibleReserve.reduce((acc, item) => acc + item.quantity, 0),
+      });
+    }
+    base.push(
+      { id: 'tickets', label: 'Заявки', icon: ClipboardList, badge: stats.openTickets }
+    );
+    if (canViewKnowledge) {
+      base.push({ id: 'knowledge', label: 'База знань', icon: BookOpen });
+    }
+    return base;
+  }, [canViewReserve, visibleReserve, stats.openTickets, canViewKnowledge]);
+  const priorityBadge = (priority) => {
+    if (priority === 'Високий') return 'bg-rose-50 text-rose-700 border-rose-200';
+    if (priority === 'Середній') return 'bg-amber-50 text-amber-700 border-amber-200';
+    return 'bg-slate-100 text-slate-600 border-slate-200';
+  };
+
+  const statusBadge = (status) => {
+    if (status === 'Виконано') return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+    if (status === 'В роботі') return 'bg-blue-50 text-blue-700 border-blue-200';
+    return 'bg-amber-50 text-amber-700 border-amber-200';
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col md:flex-row">
+      {/* Бокове меню (ПК) */}
+      <aside className="hidden md:flex md:w-72 md:flex-col md:shrink-0 bg-white border-r border-slate-200 p-4 justify-between sticky top-0 h-screen">
+        <div className="space-y-6">
+          <div className="flex items-center gap-3 px-2">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-600 to-emerald-600 flex items-center justify-center text-white shadow-sm">
+              <Settings className="w-5 h-5" />
+            </div>
+            <div>
+              <h1 className="font-bold text-slate-900 text-base leading-tight">M&AVP</h1>
+              <p className="text-[11px] text-slate-500">Електро • КВПіА • ТОіР</p>
+            </div>
+          </div>
+
+          {/* Глобальний перемикач території */}
+          <div className="bg-slate-50 p-3 rounded-xl border border-slate-200/80 space-y-1.5">
+            <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+              <MapPin className="w-3.5 h-3.5 text-indigo-600" /> Територія
+            </label>
+            <select
+              value={selectedTerritory}
+              onChange={(e) => setSelectedTerritory(e.target.value)}
+              className="w-full px-2.5 py-2 text-xs font-semibold bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500 text-slate-800"
+            >
+              <option value="Усі">Усі території</option>
+              {territories.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Навігація */}
+          <nav className="space-y-1">
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const active = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => setActiveTab(item.id)}
+                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors ${
+                    active
+                      ? 'bg-indigo-50 text-indigo-700'
+                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Icon className="w-4 h-4" />
+                    {item.label}
+                  </span>
+                  {typeof item.badge === 'number' && item.badge > 0 && (
+                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-indigo-600 text-white">
+                      {item.badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        {/* Блок авторизації та дій */}
+        <div className="space-y-2.5 pt-4 border-t border-slate-100">
+          <div className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-xl bg-slate-50 border border-slate-200/80">
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-slate-800 truncate">
+                {currentUser ? currentUser.name : 'Гість'}
+              </p>
+              <p className="text-[10px] text-slate-500 truncate">
+                {currentUser ? currentUser.roleLabel : 'Не авторизовано'}
+              </p>
+            </div>
+            {currentUser ? (
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-slate-200 text-slate-600 text-[11px] font-semibold hover:bg-slate-100 shrink-0"
+                title="Вийти"
+              >
+                <LogOut className="w-3.5 h-3.5" /> Вийти
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthError('');
+                  setIsAuthModalOpen(true);
+                }}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-indigo-600 text-white text-[11px] font-semibold hover:bg-indigo-700 shrink-0"
+              >
+                <LogIn className="w-3.5 h-3.5" /> Увійти
+              </button>
+            )}
+          </div>
+
+          {currentUser?.role === 'admin' && (
+            <button
+              type="button"
+              onClick={() => setIsAdmin((prev) => !prev)}
+              className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-colors border ${
+                isAdmin
+                  ? 'bg-amber-50 text-amber-800 border-amber-200'
+                  : 'bg-slate-50 text-slate-600 border-slate-200'
+              }`}
+            >
+              <span className="flex items-center gap-1.5">
+                {isAdmin ? (
+                  <ShieldCheck className="w-4 h-4 text-amber-600" />
+                ) : (
+                  <Shield className="w-4 h-4 text-slate-400" />
+                )}
+                Режим Адміна: {isAdmin ? 'УВІМК' : 'ВИМК'}
+              </span>
+            </button>
+          )}
+
+          {currentUser?.role === 'admin' && (
+            <button
+              type="button"
+              onClick={() => {
+                setAuthError('');
+                setAuthNotice('');
+                setIsAddUserOpen(true);
+                setIsAuthModalOpen(true);
+              }}
+              className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-colors border bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100"
+            >
+              <span className="flex items-center gap-1.5">
+                <UserPlus className="w-4 h-4" />
+                Додати користувача ({users.length})
+              </span>
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => openCreateTicketModal()}
+            className="w-full flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold py-2.5 px-4 rounded-xl shadow-sm transition-colors"
+          >
+            <Plus className="w-4 h-4" />
+            Нова заявка
+          </button>
+        </div>
+      </aside>
+
+      {/* Мобільна шапка */}
+      <header className="md:hidden sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-slate-200 px-4 py-3 space-y-2.5">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-600 to-emerald-600 flex items-center justify-center text-white">
+              <Settings className="w-4 h-4" />
+            </div>
+            <span className="font-bold text-slate-900 text-sm">M&AVP</span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button
+              onClick={() => {
+                setAuthError('');
+                setIsAuthModalOpen(true);
+              }}
+              className={`px-2 py-1.5 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1 ${
+                currentUser
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                  : 'bg-slate-50 text-slate-600 border-slate-200'
+              }`}
+              title="Авторизація"
+            >
+              <LogIn className="w-3.5 h-3.5" />
+              {currentUser ? (currentUser.role === 'admin' ? 'Адмін' : 'Вхід') : 'Увійти'}
+            </button>
+            <button
+              onClick={() => {
+                if (!currentUser || currentUser.role !== 'admin') {
+                  setAuthError('Для увімкнення режиму Адміна увійдіть під акаунтом адміністратора (PIN: 1234).');
+                  setIsAuthModalOpen(true);
+                  return;
+                }
+                setIsAdmin((prev) => !prev);
+              }}
+              className={`p-1.5 rounded-lg border ${
+                isAdmin
+                  ? 'bg-amber-50 text-amber-700 border-amber-200'
+                  : 'bg-slate-50 text-slate-500 border-slate-200'
+              }`}
+              title={isAdmin ? 'Адмін-режим увімкнено' : 'Увімкнути адмін-режим'}
+            >
+              {isAdmin ? <ShieldCheck className="w-4 h-4" /> : <Shield className="w-4 h-4" />}
+            </button>
+            <button
+              onClick={() => openCreateTicketModal()}
+              className="flex items-center gap-1 bg-indigo-600 text-white text-xs font-semibold px-3 py-1.5 rounded-lg shadow-sm"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              Заявка
+            </button>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <MapPin className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+          <select
+            value={selectedTerritory}
+            onChange={(e) => setSelectedTerritory(e.target.value)}
+            className="w-full px-2.5 py-1.5 text-xs font-medium bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500 text-slate-800"
+          >
+            <option value="Усі">Усі території</option>
+            {territories.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      </header>
+
+      {/* Основний контент */}
+      <main className="flex-1 p-4 md:p-8 pb-24 md:pb-8 max-w-6xl w-full mx-auto">
+        {/* ==================== 1. ДАШБОРД ==================== */}
+        {activeTab === 'dashboard' && (
+          <div className="space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h2 className="text-2xl font-bold text-slate-900">Огляд стану</h2>
+                <p className="text-sm text-slate-500 mt-0.5">
+                  Територія:{' '}
+                  <span className="font-semibold text-indigo-600">
+                    {selectedTerritory === 'Усі' ? 'Усі території підприємства' : selectedTerritory}
+                  </span>
+                </p>
+              </div>
+              <button
+                onClick={() => setActiveTab('territories')}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 hover:text-indigo-700"
+              >
+                Змінити територію <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Картки метрик */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-xs font-medium text-slate-500">Відкриті заявки</span>
+                  <ClipboardList className="w-4 h-4 text-blue-600" />
+                </div>
+                <p className="text-2xl font-bold text-slate-900">{stats.openTickets}</p>
+              </div>
+
+              <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-xs font-medium text-slate-500">Критичні</span>
+                  <AlertTriangle className="w-4 h-4 text-rose-600" />
+                </div>
+                <p className="text-2xl font-bold text-rose-600">{stats.criticalTickets}</p>
+              </div>
+
+              <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-xs font-medium text-slate-500">Електрочастина</span>
+                  <Zap className="w-4 h-4 text-amber-500" />
+                </div>
+                <p className="text-2xl font-bold text-slate-900">{stats.electroCount}</p>
+              </div>
+
+              <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-xs font-medium text-slate-500">Прилади КВПіА</span>
+                  <Gauge className="w-4 h-4 text-emerald-600" />
+                </div>
+                <p className="text-2xl font-bold text-slate-900">{stats.kvpCount}</p>
+              </div>
+            </div>
+
+            {/* Останні заявки */}
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+              <div className="p-4 border-b border-slate-100 flex items-center justify-between">
+                <h3 className="font-bold text-slate-900">Останні заявки</h3>
+                <button
+                  onClick={() => setActiveTab('tickets')}
+                  className="text-xs font-semibold text-indigo-600 hover:underline"
+                >
+                  Усі заявки
+                </button>
+              </div>
+              <div className="divide-y divide-slate-100">
+                {visibleTickets.length === 0 ? (
+                  <p className="p-6 text-sm text-slate-500 text-center">
+                    За обраною територією заявок немає.
+                  </p>
+                ) : (
+                  visibleTickets.slice(0, 4).map((tk) => (
+                    <div
+                      key={tk.id}
+                      className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 hover:bg-slate-50/60"
+                    >
+                      <div>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-xs font-bold text-slate-400">{tk.id}</span>
+                          <span className="font-semibold text-sm text-slate-900">
+                            {tk.equipmentName}
+                          </span>
+                          <span
+                            className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${priorityBadge(
+                              tk.priority
+                            )}`}
+                          >
+                            {tk.priority}
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-500 mt-1">{tk.description}</p>
+                      </div>
+                      <span
+                        className={`self-start sm:self-center text-xs font-semibold px-2.5 py-1 rounded-full border ${statusBadge(
+                          tk.status
+                        )}`}
+                      >
+                        {tk.status}
+                      </span>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ==================== 2. ТЕРИТОРІЇ ==================== */}
+        {activeTab === 'territories' && (
+          <div className="space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <h2 className="text-2xl font-bold text-slate-900">Території та об'єкти</h2>
+                <p className="text-sm text-slate-500 mt-0.5">
+                  Оберіть цех або дільницю, щоб відфільтрувати обладнання, заявки та статистику
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {selectedTerritory !== 'Усі' && (
+                  <button
+                    onClick={() => setSelectedTerritory('Усі')}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 shadow-sm"
+                  >
+                    Показати всі території
+                  </button>
+                )}
+                {isAdmin && (
+                  <button
+                    onClick={() => {
+                      setTerritoryError('');
+                      setIsTerritoryModalOpen(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition-colors"
+                  >
+                    <Plus className="w-4 h-4" />
+                    Додати територію
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {territoryError && (
+              <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-700 flex items-center justify-between gap-3">
+                <span>{territoryError}</span>
+                <button
+                  onClick={() => setTerritoryError('')}
+                  className="text-rose-600 hover:text-rose-800 font-semibold shrink-0"
+                >
+                  Закрити
+                </button>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {territories.map((t) => {
+                const eqItems = equipmentList.filter((e) => e.location === t.id);
+                const elCount = eqItems.filter((e) => e.type === 'Електрочастина').length;
+                const kvpCount = eqItems.filter((e) => e.type === 'КВПіА').length;
+                const openCount = tickets.filter(
+                  (tk) => tk.location === t.id && tk.status !== 'Виконано'
+                ).length;
+                const isSelected = selectedTerritory === t.id;
+
+                return (
+                  <div
+                    key={t.id}
+                    onClick={() => {
+                      setSelectedTerritory(t.id);
+                      setActiveTab('dashboard');
+                    }}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setSelectedTerritory(t.id);
+                        setActiveTab('dashboard');
+                      }
+                    }}
+                    className={`cursor-pointer text-left bg-white rounded-2xl p-5 border transition-all shadow-sm hover:shadow-md ${
+                      isSelected
+                        ? 'border-indigo-500 ring-2 ring-indigo-500/20'
+                        : 'border-slate-200 hover:border-indigo-300'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2 mb-2">
+                      <div className="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                        <Building2 className="w-5 h-5" />
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
+                          {t.code}
+                        </span>
+                        {isAdmin && currentUser?.role === 'admin' && (
+                          <button
+                            type="button"
+                            onClick={(e) => handleDeleteTerritory(e, t.id)}
+                            className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
+                            title="Видалити територію"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <h3 className="font-bold text-slate-900 text-base">{t.name}</h3>
+                    <p className="text-xs text-slate-500 mt-1 line-clamp-2">{t.description}</p>
+                    <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
+                      <span className="text-slate-600">
+                        ЕЛ: <b>{elCount}</b> • КВП: <b>{kvpCount}</b>
+                      </span>
+                      <span
+                        className={`font-semibold ${
+                          openCount > 0 ? 'text-rose-600' : 'text-emerald-600'
+                        }`}
+                      >
+                        {openCount > 0 ? `${openCount} відкр.` : 'Без заявок'}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* ==================== 3. РЕЄСТР ОБЛАДНАННЯ ==================== */}
+        {activeTab === 'equipment' && (
+          <div className="space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h2 className="text-2xl font-bold text-slate-900">Реєстр обладнання</h2>
+                <p className="text-sm text-slate-500 mt-0.5">
+                  Пошук за назвою, моделлю або інвентарним номером
+                </p>
+              </div>
+              {isAdmin && (
+                <button
+                  onClick={() => {
+                    setNewEquipment((prev) => ({
+                      ...prev,
+                      location:
+                        selectedTerritory !== 'Усі' ? selectedTerritory : territories[0]?.id || '',
+                    }));
+                    setIsEquipmentModalOpen(true);
+                  }}
+                  className="inline-flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold px-4 py-2.5 rounded-xl shadow-sm transition-colors"
+                >
+                  <Plus className="w-4 h-4" />
+                  Додати обладнання
+                </button>
+              )}
+            </div>
+
+            {/* Панель фільтрів */}
+            <div className="bg-white p-3 rounded-2xl border border-slate-200 shadow-sm flex flex-col sm:flex-row gap-3">
+              <div className="relative flex-1">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  placeholder="Пошук обладнання..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="w-full pl-9 pr-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                />
+              </div>
+              <select
+                value={typeFilter}
+                onChange={(e) => setTypeFilter(e.target.value)}
+                className="px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              >
+                <option value="Усі">Усі напрями</option>
+                <option value="Електрочастина">Електрочастина</option>
+                <option value="КВПіА">КВПіА</option>
+              </select>
+              <select
+                value={selectedTerritory}
+                onChange={(e) => setSelectedTerritory(e.target.value)}
+                className="px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              >
+                <option value="Усі">Усі території</option>
+                {territories.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Список обладнання */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {filteredEquipment.map((eq) => (
+                <button
+                  key={eq.id}
+                  onClick={() => setSelectedEquipment(eq)}
+                  className="text-left bg-white rounded-2xl p-4 border border-slate-200 hover:border-indigo-300 shadow-sm hover:shadow-md transition-all"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <div
+                        className={`w-9 h-9 rounded-xl flex items-center justify-center ${
+                          eq.type === 'КВПіА'
+                            ? 'bg-emerald-50 text-emerald-600'
+                            : 'bg-amber-50 text-amber-600'
+                        }`}
+                      >
+                        {eq.type === 'КВПіА' ? (
+                          <Gauge className="w-5 h-5" />
+                        ) : (
+                          <Zap className="w-5 h-5" />
+                        )}
+                      </div>
+                      <div>
+                        <p className="text-[11px] font-bold text-slate-400">{eq.invNumber}</p>
+                        <h3 className="font-bold text-slate-900 text-sm">{eq.name}</h3>
+                      </div>
+                    </div>
+                    <span
+                      className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
+                        eq.status === 'В роботі'
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          : 'bg-amber-50 text-amber-700 border-amber-200'
+                      }`}
+                    >
+                      {eq.status}
+                    </span>
+                  </div>
+                  <div className="mt-3 flex items-center justify-between text-xs text-slate-500">
+                    <span>{eq.model}</span>
+                    <span className="inline-flex items-center gap-1 font-medium text-slate-600">
+                      <MapPin className="w-3 h-3" /> {eq.location}
+                    </span>
+                  </div>
+                </button>
+              ))}
+              {filteredEquipment.length === 0 && (
+                <div className="md:col-span-2 bg-white rounded-2xl p-8 text-center text-sm text-slate-500 border border-slate-200">
+                  Обладнання за заданими фільтрами не знайдено.
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* ==================== 3.5. БАЗА РЕЗЕРВНОГО ОБЛАДНАННЯ (АДМІН / ІНЖЕНЕР / ЕЛЕКТРОМОНТЕР) ==================== */}
+        {activeTab === 'reserve' && canViewReserve && (
+          <div className="space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h2 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
+                  <PackageCheck className="w-6 h-6 text-amber-600" /> База резервного обладнання
+                </h2>
+                <p className="text-sm text-slate-500 mt-0.5">
+                  Складський резерв для швидкої заміни • Територія: <b>{selectedTerritory}</b>
+                  {!canManageReserve && ' • Режим перегляду'}
+                </p>
+              </div>
+              {canManageReserve && (
+                <button
+                  onClick={() => {
+                    setNewReserveItem((prev) => ({
+                      ...prev,
+                      location:
+                        selectedTerritory !== 'Усі' ? selectedTerritory : territories[0]?.id || '',
+                    }));
+                    setIsReserveModalOpen(true);
+                  }}
+                  className="inline-flex items-center justify-center gap-2 bg-amber-600 hover:bg-amber-700 text-white text-sm font-semibold px-4 py-2.5 rounded-xl shadow-sm transition-colors"
+                >
+                  <Plus className="w-4 h-4" />
+                  Додати в резерв
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {visibleReserve.map((item) => (
+                <div
+                  key={item.id}
+                  className="bg-white rounded-2xl p-4 border border-amber-200/80 shadow-sm flex flex-col justify-between gap-3"
+                >
+                  <div>
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="text-[11px] font-bold text-amber-700">{item.invNumber}</p>
+                        <h3 className="font-bold text-slate-900 text-sm">{item.name}</h3>
+                        <p className="text-xs text-slate-500 mt-0.5">{item.model}</p>
+                      </div>
+                      <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 shrink-0">
+                        {item.quantity} шт.
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-600 mt-2">{item.notes}</p>
+                  </div>
+
+                  <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2 flex-wrap">
+                    <div className="text-[11px] text-slate-500 flex items-center gap-2">
+                      <span className="inline-flex items-center gap-1">
+                        <MapPin className="w-3 h-3" /> {item.location}
+                      </span>
+                      <span>•</span>
+                      <span className="font-semibold text-slate-700">{item.condition}</span>
+                    </div>
+
+                    {canManageReserve ? (
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleAdjustReserveQty(item.id, -1)}
+                          className="px-2 py-1 text-xs font-bold rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100"
+                          title="Зменшити кількість"
+                        >
+                          −
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleAdjustReserveQty(item.id, 1)}
+                          className="px-2 py-1 text-xs font-bold rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100"
+                          title="Збільшити кількість"
+                        >
+                          +
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleIssueReserveToEquipment(item.id)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white"
+                        >
+                          <ArrowRightLeft className="w-3.5 h-3.5" /> У роботу
+                        </button>
+                      </div>
+                    ) : (
+                      <span className="text-[11px] font-medium text-slate-400">
+                        Лише перегляд
+                      </span>
+                    )}
+                  </div>
+                </div>
+              ))}
+              {visibleReserve.length === 0 && (
+                <div className="md:col-span-2 bg-white rounded-2xl p-8 text-center text-sm text-slate-500 border border-slate-200">
+                  У базі резерву за обраною територією позицій немає.
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* ==================== 4. ЖУРНАЛ ЗАЯВОК ==================== */}
+        {activeTab === 'tickets' && (
+          <div className="space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h2 className="text-2xl font-bold text-slate-900">Журнал заявок</h2>
+                <p className="text-sm text-slate-500 mt-0.5">
+                  Облік дефектів та робіт ({selectedTerritory})
+                </p>
+              </div>
+              <button
+                onClick={() => openCreateTicketModal()}
+                className="inline-flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold px-4 py-2.5 rounded-xl shadow-sm transition-colors"
+              >
+                <Plus className="w-4 h-4" />
+                Створити заявку
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              {visibleTickets.map((tk) => (
+                <div
+                  key={tk.id}
+                  className="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4"
+                >
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-xs font-bold text-slate-400">{tk.id}</span>
+                      <span className="font-bold text-slate-900 text-sm">{tk.equipmentName}</span>
+                      <span
+                        className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${priorityBadge(
+                          tk.priority
+                        )}`}
+                      >
+                        {tk.priority}
+                      </span>
+                      <span className="text-[11px] text-slate-500 inline-flex items-center gap-1">
+                        <MapPin className="w-3 h-3" /> {tk.location}
+                      </span>
+                    </div>
+                    <p className="text-sm text-slate-600">{tk.description}</p>
+                    <p className="text-xs text-slate-400">
+                      Відповідальний: {tk.assignee} • Створено: {tk.createdAt}
+                      {tk.approvedBy ? ` • Підтвердив: ${tk.approvedBy}` : ''}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                    {tk.status === 'Нова' && canApproveTickets && (
+                      <button
+                        onClick={() => handleApproveTicket(tk.id)}
+                        className="inline-flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition-colors"
+                      >
+                        <UserCheck className="w-3.5 h-3.5" /> Підтвердити
+                      </button>
+                    )}
+                    <select
+                      value={tk.status}
+                      disabled={!canApproveTickets}
+                      onChange={(e) => handleStatusChange(tk.id, e.target.value)}
+                      className={`text-xs font-semibold px-3 py-1.5 rounded-xl border focus:outline-none disabled:opacity-60 ${statusBadge(
+                        tk.status
+                      )}`}
+                    >
+                      <option value="Нова">Нова</option>
+                      <option value="В роботі">В роботі</option>
+                      <option value="Виконано">Виконано</option>
+                    </select>
+                  </div>
+                </div>
+              ))}
+              {visibleTickets.length === 0 && (
+                <div className="bg-white rounded-2xl p-8 text-center text-sm text-slate-500 border border-slate-200">
+                  За обраною територією заявок немає.
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* ==================== 5. БАЗА ЗНАНЬ ==================== */}
+        {activeTab === 'knowledge' && canViewKnowledge && (
+          <div className="space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h2 className="text-2xl font-bold text-slate-900">База знань</h2>
+                <p className="text-sm text-slate-500 mt-0.5">
+                  Інструкції, схеми та коди помилок для швидкої діагностики
+                </p>
+              </div>
+              {isAdmin && currentUser?.role === 'admin' && (
+                <button
+                  onClick={() => setIsKnowledgeModalOpen(true)}
+                  className="inline-flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold px-4 py-2.5 rounded-xl shadow-sm transition-colors"
+                >
+                  <Plus className="w-4 h-4" />
+                  Додати статтю
+                </button>
+              )}
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {knowledgeBase.map((item) => (
+                <button
+                  key={item.id}
+                  onClick={() => setSelectedKnowledge(item)}
+                  className="text-left bg-white rounded-2xl p-5 border border-slate-200 hover:border-indigo-300 shadow-sm transition-colors"
+                >
+                  <div className="flex items-center justify-between mb-2">
+                    <FileText className="w-5 h-5 text-indigo-600" />
+                    <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600">
+                      {item.category}
+                    </span>
+                  </div>
+                  <h3 className="font-bold text-slate-900">{item.title}</h3>
+                  <p className="text-xs text-slate-500 mt-1">{item.desc}</p>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        {activeTab === 'knowledge' && !canViewKnowledge && (
+          <div className="bg-white rounded-2xl p-8 text-center border border-slate-200 space-y-2">
+            <h2 className="text-lg font-bold text-slate-900">Доступ обмежено</h2>
+            <p className="text-sm text-slate-500">
+              База знань доступна лише для Адміністратора, Інженера та Електромонтера.
+            </p>
+          </div>
+        )}
+      </main>
+
+      {/* Мобільна нижня навігація */}
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-20 bg-white border-t border-slate-200 flex justify-around py-2 px-1">
+        {navItems.map((item) => {
+          const Icon = item.icon;
+          const active = activeTab === item.id;
+          return (
+            <button
+              key={item.id}
+              onClick={() => setActiveTab(item.id)}
+              className={`flex flex-col items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-semibold ${
+                active ? 'text-indigo-600' : 'text-slate-500'
+              }`}
+            >
+              <Icon className="w-5 h-5" />
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* ==================== МОДАЛКА КАРТКИ ОБЛАДНАННЯ ==================== */}
+      {selectedEquipment && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-lg w-full shadow-xl border border-slate-200 overflow-hidden max-h-[90vh] flex flex-col">
+            <div className="p-5 border-b border-slate-100 flex items-start justify-between">
+              <div>
+                <p className="text-xs font-bold text-indigo-600">{selectedEquipment.invNumber}</p>
+                <h3 className="text-lg font-bold text-slate-900">{selectedEquipment.name}</h3>
+                <p className="text-xs text-slate-500 mt-0.5">{selectedEquipment.model}</p>
+              </div>
+              <button
+                onClick={() => setSelectedEquipment(null)}
+                className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-5 overflow-y-auto">
+              {/* Параметри */}
+              <div>
+                <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">
+                  Основні параметри
+                </h4>
+                <div className="bg-slate-50 rounded-xl p-3 space-y-2 border border-slate-100">
+                  {selectedEquipment.params.map((p, idx) => (
+                    <div key={idx} className="flex justify-between text-sm">
+                      <span className="text-slate-500">{p.label}</span>
+                      <span className="font-semibold text-slate-800">{p.value}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Історія */}
+              <div>
+                <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">
+                  Історія обслуговування
+                </h4>
+                <div className="space-y-2">
+                  {selectedEquipment.history.map((h, idx) => (
+                    <div key={idx} className="text-xs border-l-2 border-indigo-400 pl-3 py-1">
+                      <p className="font-semibold text-slate-800">{h.desc}</p>
+                      <p className="text-slate-400">
+                        {h.date} • {h.tech}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* QR-код макет */}
+              <div className="flex items-center gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200">
+                <div className="w-12 h-12 bg-white border border-slate-300 rounded-lg flex items-center justify-center">
+                  <QrCode className="w-8 h-8 text-slate-800" />
+                </div>
+                <div className="text-xs">
+                  <p className="font-bold text-slate-800">QR-мітка обладнання</p>
+                  <p className="text-slate-500">ID: {selectedEquipment.invNumber}</p>
+                </div>
+              </div>
+            </div>
+
+            <div className="p-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
+              <button
+                onClick={() => setSelectedEquipment(null)}
+                className="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-200/70 rounded-xl"
+              >
+                Закрити
+              </button>
+              <button
+                onClick={() => {
+                  const id = selectedEquipment.id;
+                  setSelectedEquipment(null);
+                  openCreateTicketModal(id);
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-sm"
+              >
+                <Wrench className="w-4 h-4" /> Створити заявку
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== МОДАЛКА НОВОЇ ЗАЯВКИ ==================== */}
+      {isModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <form
+            onSubmit={handleCreateTicket}
+            className="bg-white rounded-2xl max-w-md w-full shadow-xl border border-slate-200 overflow-hidden"
+          >
+            <div className="p-5 border-b border-slate-100 flex items-center justify-between">
+              <h3 className="font-bold text-slate-900">Нова заявка на ремонт / ТО</h3>
+              <button
+                type="button"
+                onClick={() => setIsModalOpen(false)}
+                className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Обладнання
+                </label>
+                <select
+                  value={newTicket.equipmentId}
+                  onChange={(e) => setNewTicket({ ...newTicket, equipmentId: e.target.value })}
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white"
+                >
+                  {equipmentList.map((eq) => (
+                    <option key={eq.id} value={eq.id}>
+                      {eq.invNumber} — {eq.name} ({eq.location})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Опис несправності *
+                </label>
+                <textarea
+                  required
+                  rows={3}
+                  placeholder="Опишіть проблему або потрібні роботи..."
+                  value={newTicket.description}
+                  onChange={(e) => setNewTicket({ ...newTicket, description: e.target.value })}
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    Пріоритет
+                  </label>
+                  <select
+                    value={newTicket.priority}
+                    onChange={(e) => setNewTicket({ ...newTicket, priority: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white"
+                  >
+                    <option value="Низький">Низький</option>
+                    <option value="Середній">Середній</option>
+                    <option value="Високий">Високий</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    Виконавець
+                  </label>
+                  <input
+                    type="text"
+                    value={newTicket.assignee}
+                    onChange={(e) => setNewTicket({ ...newTicket, assignee: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="p-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setIsModalOpen(false)}
+                className="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-200/70 rounded-xl"
+              >
+                Скасувати
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-2 text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-sm"
+              >
+                Зберегти заявку
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* ==================== МОДАЛКА НОВОЇ ТЕРИТОРІЇ (АДМІН) ==================== */}
+      {isTerritoryModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <form
+            onSubmit={handleCreateTerritory}
+            className="bg-white rounded-2xl max-w-md w-full shadow-xl border border-slate-200 overflow-hidden"
+          >
+            <div className="p-5 border-b border-slate-100 flex items-center justify-between">
+              <h3 className="font-bold text-slate-900 flex items-center gap-2">
+                <ShieldCheck className="w-5 h-5 text-amber-600" /> Нова територія / дільниця
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsTerritoryModalOpen(false)}
+                className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Назва території *
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Наприклад: Цех №2 (Фасування)"
+                  value={newTerritory.name}
+                  onChange={(e) => setNewTerritory({ ...newTerritory, name: e.target.value })}
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Код об’єкта
+                </label>
+                <input
+                  type="text"
+                  placeholder="Наприклад: ТР-06"
+                  value={newTerritory.code}
+                  onChange={(e) => setNewTerritory({ ...newTerritory, code: e.target.value })}
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Короткий опис
+                </label>
+                <textarea
+                  rows={2}
+                  placeholder="Що розташовано на цій дільниці..."
+                  value={newTerritory.description}
+                  onChange={(e) =>
+                    setNewTerritory({ ...newTerritory, description: e.target.value })
+                  }
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                />
+              </div>
+            </div>
+
+            <div className="p-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setIsTerritoryModalOpen(false)}
+                className="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-200/70 rounded-xl"
+              >
+                Скасувати
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-2 text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-sm"
+              >
+                Додати територію
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* ==================== МОДАЛКА НОВОГО ОБЛАДНАННЯ (АДМІН) ==================== */}
+      {isEquipmentModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <form
+            onSubmit={handleCreateEquipment}
+            className="bg-white rounded-2xl max-w-md w-full shadow-xl border border-slate-200 overflow-hidden"
+          >
+            <div className="p-5 border-b border-slate-100 flex items-center justify-between">
+              <h3 className="font-bold text-slate-900 flex items-center gap-2">
+                <ShieldCheck className="w-5 h-5 text-amber-600" /> Нове обладнання
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsEquipmentModalOpen(false)}
+                className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Назва приладу / обладнання *
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Наприклад: Частотник вентиляції №3"
+                  value={newEquipment.name}
+                  onChange={(e) => setNewEquipment({ ...newEquipment, name: e.target.value })}
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    Напрям
+                  </label>
+                  <select
+                    value={newEquipment.type}
+                    onChange={(e) => setNewEquipment({ ...newEquipment, type: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white"
+                  >
+                    <option value="Електрочастина">Електрочастина</option>
+                    <option value="КВПіА">КВПіА</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    Інвентарний №
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="ЕЛ-0501"
+                    value={newEquipment.invNumber}
+                    onChange={(e) =>
+                      setNewEquipment({ ...newEquipment, invNumber: e.target.value })
+                    }
+                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Територія
+                </label>
+                <select
+                  value={newEquipment.location}
+                  onChange={(e) => setNewEquipment({ ...newEquipment, location: e.target.value })}
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white"
+                >
+                  {territories.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    Модель / марка
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Siemens / Danfoss..."
+                    value={newEquipment.model}
+                    onChange={(e) => setNewEquipment({ ...newEquipment, model: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    Статус
+                  </label>
+                  <select
+                    value={newEquipment.status}
+                    onChange={(e) => setNewEquipment({ ...newEquipment, status: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white"
+                  >
+                    <option value="В роботі">В роботі</option>
+                    <option value="Потребує уваги">Потребує уваги</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div className="p-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setIsEquipmentModalOpen(false)}
+                className="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-200/70 rounded-xl"
+              >
+                Скасувати
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-2 text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-sm"
+              >
+                Додати в реєстр
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* ==================== МОДАЛКА ПЕРЕГЛЯДУ СТАТТІ БАЗИ ЗНАНЬ ==================== */}
+      {selectedKnowledge && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-lg w-full shadow-xl border border-slate-200 overflow-hidden">
+            <div className="p-5 border-b border-slate-100 flex items-start justify-between gap-2">
+              <div>
+                <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600">
+                  {selectedKnowledge.category}
+                </span>
+                <h3 className="text-lg font-bold text-slate-900 mt-1.5">{selectedKnowledge.title}</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedKnowledge(null)}
+                className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-5 space-y-3 text-sm text-slate-700">
+              <p className="font-medium text-slate-900">{selectedKnowledge.desc}</p>
+              <p className="whitespace-pre-line text-slate-600 leading-relaxed">
+                {selectedKnowledge.content || 'Детальна інструкція буде додана в наступному оновленні.'}
+              </p>
+            </div>
+            <div className="p-4 bg-slate-50 border-t border-slate-100 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setSelectedKnowledge(null)}
+                className="px-4 py-2 text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl"
+              >
+                Закрити
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== МОДАЛКА ДОДАВАННЯ СТАТТІ В БАЗУ ЗНАНЬ (АДМІН) ==================== */}
+      {isKnowledgeModalOpen && isAdminActive && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <form
+            onSubmit={handleCreateKnowledge}
+            className="bg-white rounded-2xl max-w-md w-full shadow-xl border border-slate-200 overflow-hidden"
+          >
+            <div className="p-5 border-b border-slate-100 flex items-center justify-between">
+              <h3 className="font-bold text-slate-900 flex items-center gap-2">
+                <BookOpen className="w-5 h-5 text-indigo-600" /> Нова стаття бази знань
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsKnowledgeModalOpen(false)}
+                className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-5 space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Назва *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Наприклад: Перевірка АВР 0.4 кВ"
+                  value={newKnowledge.title}
+                  onChange={(e) => setNewKnowledge({ ...newKnowledge, title: e.target.value })}
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Категорія</label>
+                <select
+                  value={newKnowledge.category}
+                  onChange={(e) => setNewKnowledge({ ...newKnowledge, category: e.target.value })}
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white"
+                >
+                  <option value="Електрочастина">Електрочастина</option>
+                  <option value="КВПіА">КВПіА</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Короткий опис</label>
+                <input
+                  type="text"
+                  placeholder="Коротко про що стаття..."
+                  value={newKnowledge.desc}
+                  onChange={(e) => setNewKnowledge({ ...newKnowledge, desc: e.target.value })}
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Текст інструкції</label>
+                <textarea
+                  rows={4}
+                  placeholder="Кроки діагностики, параметри, посилання..."
+                  value={newKnowledge.content}
+                  onChange={(e) => setNewKnowledge({ ...newKnowledge, content: e.target.value })}
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
+                />
+              </div>
+            </div>
+            <div className="p-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setIsKnowledgeModalOpen(false)}
+                className="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-200/70 rounded-xl"
+              >
+                Скасувати
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-2 text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-sm"
+              >
+                Зберегти статтю
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* ==================== МОДАЛКА ДОДАВАННЯ В РЕЗЕРВ (АДМІН) ==================== */}
+      {isReserveModalOpen && isAdminActive && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <form
+            onSubmit={handleCreateReserveItem}
+            className="bg-white rounded-2xl max-w-md w-full shadow-xl border border-slate-200 overflow-hidden"
+          >
+            <div className="p-5 border-b border-slate-100 flex items-center justify-between">
+              <h3 className="font-bold text-slate-900 flex items-center gap-2">
+                <PackageCheck className="w-5 h-5 text-amber-600" /> Нова позиція в резерві
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsReserveModalOpen(false)}
+                className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Назва резервного обладнання *
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Наприклад: Автоматичний вимикач 3×63А"
+                  value={newReserveItem.name}
+                  onChange={(e) => setNewReserveItem({ ...newReserveItem, name: e.target.value })}
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500/20"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    Напрям
+                  </label>
+                  <select
+                    value={newReserveItem.type}
+                    onChange={(e) => setNewReserveItem({ ...newReserveItem, type: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white"
+                  >
+                    <option value="Електрочастина">Електрочастина</option>
+                    <option value="КВПіА">КВПіА</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    Кількість (шт.) *
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    required
+                    value={newReserveItem.quantity}
+                    onChange={(e) =>
+                      setNewReserveItem({ ...newReserveItem, quantity: Number(e.target.value) })
+                    }
+                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500/20"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    Територія
+                  </label>
+                  <select
+                    value={newReserveItem.location}
+                    onChange={(e) =>
+                      setNewReserveItem({ ...newReserveItem, location: e.target.value })
+                    }
+                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white"
+                  >
+                    {territories.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    Стан
+                  </label>
+                  <select
+                    value={newReserveItem.condition}
+                    onChange={(e) =>
+                      setNewReserveItem({ ...newReserveItem, condition: e.target.value })
+                    }
+                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white"
+                  >
+                    <option value="Новий">Новий</option>
+                    <option value="Перевірений">Перевірений</option>
+                    <option value="Після ремонту">Після ремонту</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Модель / інвентарний код резерву
+                </label>
+                <div className="grid grid-cols-2 gap-3">
+                  <input
+                    type="text"
+                    placeholder="Модель..."
+                    value={newReserveItem.model}
+                    onChange={(e) => setNewReserveItem({ ...newReserveItem, model: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
+                  />
+                  <input
+                    type="text"
+                    placeholder="РЗ-ЕЛ-12"
+                    value={newReserveItem.invNumber}
+                    onChange={(e) =>
+                      setNewReserveItem({ ...newReserveItem, invNumber: e.target.value })
+                    }
+                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Примітка
+                </label>
+                <input
+                  type="text"
+                  placeholder="Де лежить або під який вузол..."
+                  value={newReserveItem.notes}
+                  onChange={(e) => setNewReserveItem({ ...newReserveItem, notes: e.target.value })}
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
+                />
+              </div>
+            </div>
+
+            <div className="p-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setIsReserveModalOpen(false)}
+                className="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-200/70 rounded-xl"
+              >
+                Скасувати
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-2 text-sm font-semibold bg-amber-600 hover:bg-amber-700 text-white rounded-xl shadow-sm"
+              >
+                Зберегти в резерв
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* ==================== МОДАЛКА АВТОРИЗАЦІЇ ==================== */}
+      {isAuthModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <form
+            onSubmit={isAddUserOpen ? handleAddUser : handleLogin}
+            className="bg-white rounded-2xl max-w-md w-full shadow-xl border border-slate-200 overflow-hidden"
+          >
+            <div className="p-5 border-b border-slate-100 flex items-center justify-between">
+              <h3 className="font-bold text-slate-900 flex items-center gap-2">
+                {isAddUserOpen ? (
+                  <>
+                    <UserPlus className="w-5 h-5 text-amber-600" /> Новий користувач (Адмін)
+                  </>
+                ) : (
+                  <>
+                    <Lock className="w-5 h-5 text-indigo-600" /> Авторизація в M&AVP
+                  </>
+                )}
+              </h3>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsAddUserOpen(false);
+                  setAuthError('');
+                  setIsAuthModalOpen(false);
+                }}
+                className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              {authError && (
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-700">
+                  {authError}
+                </div>
+              )}
+              {authNotice && (
+                <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-medium text-emerald-700">
+                  {authNotice}
+                </div>
+              )}
+
+              {currentUser?.role === 'admin' && isAdmin && (
+                <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-amber-50/70 border border-amber-200/80">
+                  <span className="text-[11px] font-semibold text-amber-900">
+                    Керування акаунтами ({users.length})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthError('');
+                      setAuthNotice('');
+                      setEditingUserId(null);
+                      setIsAddUserOpen((prev) => !prev);
+                    }}
+                    className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white"
+                  >
+                    <UserPlus className="w-3.5 h-3.5" />
+                    {isAddUserOpen ? 'До входу' : 'Додати користувача'}
+                  </button>
+                </div>
+              )}
+
+              {currentUser?.role === 'admin' && isAdmin && !isAddUserOpen && (
+                <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+                  {users.map((u) => {
+                    const isEditing = editingUserId === u.id;
+                    return (
+                      <div
+                        key={u.id}
+                        className="p-2.5 rounded-xl border border-slate-200 bg-slate-50/80 space-y-2"
+                      >
+                        {isEditing ? (
+                          <div className="space-y-2">
+                            <input
+                              type="text"
+                              value={editUserName}
+                              onChange={(e) => setEditUserName(e.target.value)}
+                              placeholder="ПІБ та посада"
+                              className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg bg-white"
+                            />
+                            <div className="grid grid-cols-2 gap-2">
+                              <select
+                                value={editUserRole}
+                                onChange={(e) => setEditUserRole(e.target.value)}
+                                className="px-2 py-1.5 text-xs border border-slate-200 rounded-lg bg-white"
+                              >
+                                <option value="requester">Заявник</option>
+                                <option value="engineer">Інженер</option>
+                                <option value="electrician">Електромонтер</option>
+                                <option value="admin">Адміністратор</option>
+                              </select>
+                              <input
+                                type="text"
+                                minLength={4}
+                                value={editUserPin}
+                                onChange={(e) => setEditUserPin(e.target.value)}
+                                placeholder="PIN (мін. 4)"
+                                className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg bg-white"
+                              />
+                            </div>
+                            <div className="flex justify-end gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setEditingUserId(null)}
+                                className="px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-200/70 rounded-lg"
+                              >
+                                Скасувати
+                              </button>
+                              <button
+                                type="button"
+                                onClick={handleSaveEditUser}
+                                className="px-2.5 py-1 text-[11px] font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg"
+                              >
+                                Зберегти
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="text-xs font-bold text-slate-800 truncate">{u.name}</p>
+                              <p className="text-[11px] text-slate-500">
+                                {u.roleLabel} • PIN: <code>{u.pin}</code>
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => handleStartEditUser(u)}
+                                className="px-2 py-1 text-[11px] font-semibold rounded-lg bg-white border border-slate-200 text-slate-700 hover:bg-slate-100"
+                              >
+                                Змінити
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteUser(u.id)}
+                                className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                                title="Видалити користувача"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {isAddUserOpen && currentUser?.role === 'admin' ? (
+                <>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">
+                      ПІБ та посада *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="Наприклад: Сидоренко П. (Електромонтер)"
+                      value={newUserName}
+                      onChange={(e) => setNewUserName(e.target.value)}
+                      className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">
+                      Роль у системі
+                    </label>
+                    <select
+                      value={newUserRole}
+                      onChange={(e) => setNewUserRole(e.target.value)}
+                      className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white"
+                    >
+                      <option value="requester">Заявник (подача заявок)</option>
+                      <option value="engineer">Інженер (заявки, база знань, резерв)</option>
+                      <option value="electrician">Електромонтер (заявки, база знань, резерв)</option>
+                      <option value="admin">Адміністратор / Підтверджувач</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">
+                      PIN-код доступу (мін. 4 символи) *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      minLength={4}
+                      placeholder="Наприклад: 2468"
+                      value={newUserPin}
+                      onChange={(e) => setNewUserPin(e.target.value)}
+                      className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                    />
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">
+                      Оберіть обліковий запис
+                    </label>
+                    <select
+                      value={authUserId}
+                      onChange={(e) => {
+                        setAuthUserId(e.target.value);
+                        setAuthError('');
+                      }}
+                      className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white"
+                    >
+                      {users.map((u) => (
+                        <option key={u.id} value={u.id}>
+                          {u.name} — {u.roleLabel}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">
+                      PIN-код доступу *
+                    </label>
+                    <input
+                      type="password"
+                      required
+                      placeholder="Введіть PIN (наприклад: 1234 або 0000)"
+                      value={authPin}
+                      onChange={(e) => setAuthPin(e.target.value)}
+                      className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                    />
+                    <p className="text-[11px] text-slate-400 mt-1.5">
+                      Демо-PIN: <b>Адмін</b> <code>1234</code>, <b>Інженер</b> <code>2222</code>,{' '}
+                      <b>Електромонтер</b> <code>3333</code>, <b>Заявник</b> <code>0000</code>.
+                    </p>
+                  </div>
+                </>
+              )}
+            </div>
+
+            <div className="p-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsAddUserOpen(false);
+                  setAuthError('');
+                  setIsAuthModalOpen(false);
+                }}
+                className="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-200/70 rounded-xl"
+              >
+                Скасувати
+              </button>
+              <button
+                type="submit"
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-sm"
+              >
+                {isAddUserOpen ? (
+                  <>
+                    <UserPlus className="w-4 h-4" /> Зберегти користувача
+                  </>
+                ) : (
+                  <>
+                    <LogIn className="w-4 h-4" /> Увійти
+                  </>
+                )}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}
