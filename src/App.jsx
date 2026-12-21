@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   LayoutDashboard,
   MapPin,
@@ -26,7 +26,11 @@ import {
   UserPlus,
   PackageCheck,
   ArrowRightLeft,
+  Download,
+  Upload,
 } from 'lucide-react';
+
+const STORAGE_KEY = 'mavp_system_state_v1';
 
 // Початковий довідник територій
 const INITIAL_TERRITORIES = [
@@ -328,21 +332,81 @@ const getRoleLabel = (role) => {
   return 'Заявник (подача заявок)';
 };
 
+const loadSavedState = () => {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch {
+    return null;
+  }
+};
+
 export default function App() {
+  const saved = useMemo(() => loadSavedState(), []);
+  const importInputRef = useRef(null);
+
   const [activeTab, setActiveTab] = useState('dashboard');
-  // Обов'язковий вхід при першому запуску: початковий користувач null
   const [currentUser, setCurrentUser] = useState(null);
-  const [users, setUsers] = useState(DEMO_USERS);
+  const [users, setUsers] = useState(() =>
+    Array.isArray(saved?.users) && saved.users.length ? saved.users : DEMO_USERS
+  );
   const [isAdmin, setIsAdmin] = useState(false);
   const [selectedTerritory, setSelectedTerritory] = useState('Усі');
-  const [territories, setTerritories] = useState(INITIAL_TERRITORIES);
-  const [equipmentList, setEquipmentList] = useState(INITIAL_EQUIPMENT);
-  const [reserveCategories, setReserveCategories] = useState(INITIAL_RESERVE_CATEGORIES);
+  const [territories, setTerritories] = useState(() =>
+    Array.isArray(saved?.territories) && saved.territories.length
+      ? saved.territories
+      : INITIAL_TERRITORIES
+  );
+  const [equipmentList, setEquipmentList] = useState(() =>
+    Array.isArray(saved?.equipmentList) && saved.equipmentList.length
+      ? saved.equipmentList
+      : INITIAL_EQUIPMENT
+  );
+  const [reserveCategories, setReserveCategories] = useState(() =>
+    Array.isArray(saved?.reserveCategories) && saved.reserveCategories.length
+      ? saved.reserveCategories
+      : INITIAL_RESERVE_CATEGORIES
+  );
   const [selectedReserveCategory, setSelectedReserveCategory] = useState('Усі');
   const [isReserveCategoryModalOpen, setIsReserveCategoryModalOpen] = useState(false);
   const [newReserveCategoryName, setNewReserveCategoryName] = useState('');
-  const [reserveList, setReserveList] = useState(INITIAL_RESERVE_EQUIPMENT);
-  const [tickets, setTickets] = useState(INITIAL_TICKETS);
+  const [reserveList, setReserveList] = useState(() =>
+    Array.isArray(saved?.reserveList) ? saved.reserveList : INITIAL_RESERVE_EQUIPMENT
+  );
+  const [tickets, setTickets] = useState(() =>
+    Array.isArray(saved?.tickets) ? saved.tickets : INITIAL_TICKETS
+  );
+  const [activityLog, setActivityLog] = useState(() =>
+    Array.isArray(saved?.activityLog) ? saved.activityLog : []
+  );
+
+  // Автозбереження даних у localStorage (переживає оновлення сторінки та деплой коду)
+  useEffect(() => {
+    try {
+      const payload = {
+        users,
+        territories,
+        equipmentList,
+        reserveCategories,
+        reserveList,
+        tickets,
+        activityLog,
+      };
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    } catch {
+      // Ігноруємо помилки квоти (наприклад, якщо прикріплено великий PDF)
+    }
+  }, [
+    users,
+    territories,
+    equipmentList,
+    reserveCategories,
+    reserveList,
+    tickets,
+    activityLog,
+  ]);
 
   // Фільтри Реєстру обладнання
   const [searchQuery, setSearchQuery] = useState('');
@@ -358,7 +422,6 @@ export default function App() {
     type: 'Електрочастина',
     description: '',
     priority: 'Середній',
-    assignee: 'Іванов О.',
   });
 
   // Модальне вікно нової території (Адмін)
@@ -384,7 +447,20 @@ export default function App() {
   const [authNotice, setAuthNotice] = useState('');
 
   // База знань
-  const [knowledgeBase, setKnowledgeBase] = useState(KNOWLEDGE_BASE);
+  const [knowledgeBase, setKnowledgeBase] = useState(() =>
+    Array.isArray(saved?.knowledgeBase) && saved.knowledgeBase.length
+      ? saved.knowledgeBase
+      : KNOWLEDGE_BASE
+  );
+  useEffect(() => {
+    try {
+      const existing = loadSavedState() || {};
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...existing, knowledgeBase }));
+    } catch {
+      // ignore
+    }
+  }, [knowledgeBase]);
+
   const [selectedKnowledge, setSelectedKnowledge] = useState(null);
   const [isKnowledgeModalOpen, setIsKnowledgeModalOpen] = useState(false);
   const [editingKnowledgeId, setEditingKnowledgeId] = useState(null);
@@ -438,7 +514,69 @@ export default function App() {
     currentUser && ['admin', 'engineer', 'electrician'].includes(currentUser.role)
   );
 
-  // Захист від "білого екрана" при зміні ролі/виході: повертаємо на доступну вкладку
+  const pushLog = (action, actorName = currentUser?.name || 'Система') => {
+    const time = new Date().toLocaleTimeString('uk-UA', {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    });
+    setActivityLog((prev) => [
+      { id: `log-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, time, actor: actorName, action },
+      ...prev.slice(0, 29),
+    ]);
+  };
+
+  const handleExportJson = () => {
+    const backup = {
+      exportedAt: new Date().toISOString(),
+      users,
+      territories,
+      equipmentList,
+      reserveCategories,
+      reserveList,
+      tickets,
+      knowledgeBase,
+      activityLog,
+    };
+    const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `mavp-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    pushLog('Експортував резервну копію JSON');
+  };
+
+  const handleImportJson = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const data = JSON.parse(String(reader.result || '{}'));
+        if (Array.isArray(data.users) && data.users.length) setUsers(data.users);
+        if (Array.isArray(data.territories) && data.territories.length)
+          setTerritories(data.territories);
+        if (Array.isArray(data.equipmentList) && data.equipmentList.length)
+          setEquipmentList(data.equipmentList);
+        if (Array.isArray(data.reserveCategories) && data.reserveCategories.length)
+          setReserveCategories(data.reserveCategories);
+        if (Array.isArray(data.reserveList)) setReserveList(data.reserveList);
+        if (Array.isArray(data.tickets)) setTickets(data.tickets);
+        if (Array.isArray(data.knowledgeBase) && data.knowledgeBase.length)
+          setKnowledgeBase(data.knowledgeBase);
+        if (Array.isArray(data.activityLog)) setActivityLog(data.activityLog);
+        pushLog(`Імпортував резервну копію «${file.name}»`);
+      } catch {
+        setTerritoryError('Некоректний JSON-файл резервної копії.');
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  };
+
+  // Захист від "білого екрана" при зміні ролі/виході
   useEffect(() => {
     if (!currentUser) {
       setIsAdmin(false);
@@ -552,6 +690,7 @@ export default function App() {
       createdAt: new Date().toLocaleDateString('uk-UA'),
     };
     setTickets((prev) => [created, ...prev]);
+    pushLog(`Створив заявку ${created.id} (${created.equipmentName})`, currentUser.name);
     setIsModalOpen(false);
     setActiveTab('tickets');
   };
@@ -569,6 +708,7 @@ export default function App() {
           : tk
       )
     );
+    pushLog(`Змінив статус заявки ${ticketId} на «${nextStatus}»`);
   };
 
   const handleApproveTicket = (ticketId) => {
@@ -580,9 +720,9 @@ export default function App() {
           : tk
       )
     );
+    pushLog(`Підтвердив заявку ${ticketId} (В роботі)`);
   };
 
-  // Підтвердження взяття заявки виконавчим персоналом (Електромонтери, Інженери, Адмін)
   const handleTakeTicket = (ticketId) => {
     if (!canTakeTickets || !currentUser) return;
     const takenAt = new Date().toLocaleString('uk-UA', {
@@ -606,6 +746,7 @@ export default function App() {
           : tk
       )
     );
+    pushLog(`Взяв заявку ${ticketId} в роботу`);
   };
 
   const handleLogin = (e) => {
@@ -618,6 +759,7 @@ export default function App() {
     }
     setCurrentUser(user);
     setIsAdmin(user.role === 'admin');
+    pushLog('Увійшов у систему', user.name);
     setAuthPin('');
     setAuthError('');
     setAuthNotice('');
@@ -662,6 +804,7 @@ export default function App() {
       pin: trimmedPin,
     };
     setUsers((prev) => [...prev, createdUser]);
+    pushLog(`Додав користувача «${createdUser.name}»`);
     setAuthUserId(createdUser.id);
     setNewUserName('');
     setNewUserPin('');
@@ -713,6 +856,7 @@ export default function App() {
       if (editUserRole !== 'admin') setIsAdmin(false);
     }
     setEditingUserId(null);
+    pushLog(`Оновив користувача «${trimmedName}»`);
     setAuthError('');
     setAuthNotice(`Дані користувача «${trimmedName}» оновлено.`);
   };
@@ -732,6 +876,7 @@ export default function App() {
     }
     const remaining = users.filter((u) => u.id !== userId);
     setUsers(remaining);
+    pushLog(`Видалив користувача «${target.name}»`);
     if (authUserId === userId) setAuthUserId(remaining[0].id);
     if (editingUserId === userId) setEditingUserId(null);
     if (currentUser?.id === userId) {
@@ -753,6 +898,7 @@ export default function App() {
       description: newTerritory.description.trim() || 'Виробнича дільниця / об’єкт підприємства.',
     };
     setTerritories((prev) => [...prev, created]);
+    pushLog(`Додав територію «${created.name}»`);
     setNewTerritory({ name: '', code: '', description: '' });
     setIsTerritoryModalOpen(false);
   };
@@ -768,6 +914,7 @@ export default function App() {
     }
     setTerritoryError('');
     setTerritories((prev) => prev.filter((t) => t.id !== territoryId));
+    pushLog(`Видалив територію «${territoryId}»`);
     if (selectedTerritory === territoryId) setSelectedTerritory('Усі');
   };
 
@@ -797,6 +944,7 @@ export default function App() {
       ],
     };
     setEquipmentList((prev) => [created, ...prev]);
+    pushLog(`Додав обладнання «${created.name}» (${created.invNumber})`);
     setNewEquipment({
       name: '',
       invNumber: '',
@@ -859,7 +1007,6 @@ export default function App() {
       e.target.value = '';
       return;
     }
-    // Обмеження розміру для безпечного збереження у стані браузера (10 МБ)
     if (file.size > 10 * 1024 * 1024) {
       setKnowledgeError('Розмір PDF-файлу не повинен перевищувати 10 МБ.');
       e.target.value = '';
@@ -900,12 +1047,14 @@ export default function App() {
           item.id === editingKnowledgeId ? { ...item, ...payload } : item
         )
       );
+      pushLog(`Оновив статтю бази знань «${payload.title}»`);
     } else {
       const created = {
         id: `kb-${Date.now().toString().slice(-4)}`,
         ...payload,
       };
       setKnowledgeBase((prev) => [created, ...prev]);
+      pushLog(`Додав статтю бази знань «${payload.title}»`);
     }
 
     setEditingKnowledgeId(null);
@@ -958,6 +1107,7 @@ export default function App() {
       notes: newReserveItem.notes.trim() || 'Резервна одиниця на складі.',
     };
     setReserveList((prev) => [created, ...prev]);
+    pushLog(`Додав у резерв «${created.name}» (${qty} шт., ${category})`);
     setNewReserveItem({
       name: '',
       invNumber: '',
@@ -1048,7 +1198,6 @@ export default function App() {
     return 'bg-amber-50 text-amber-700 border-amber-200';
   };
 
-  // Багатошаровий фон КВПіА: підсвічування, міліметрова сітка та тонкі векторні шкали/хрестики
   const kipaBackgroundStyle = {
     backgroundColor: '#eef3f8',
     backgroundImage: [
@@ -1063,11 +1212,9 @@ export default function App() {
     backgroundSize: '100% 100%, 100% 100%, 100% 100%, 16px 16px, 16px 16px, 80px 80px, 80px 80px',
   };
 
-  // Шар фону: технічні шкали та контури обладнання (манометр, шафа ПЛК/АВР, трансформатор, датчик)
   const kipaOverlayPattern =
-    "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='440' height='360' viewBox='0 0 440 360'%3E%3Cg fill='none' stroke='%231e3a8a' stroke-opacity='0.075' stroke-width='1.35' stroke-linecap='round' stroke-linejoin='round'%3E%3C!-- Манометр зі шкалою --%3E%3Ccircle cx='86' cy='92' r='44'/%3E%3Ccircle cx='86' cy='92' r='36' stroke-dasharray='3 5'/%3E%3Cpath d='M58 106 A34 34 0 0 1 114 106'/%3E%3Cpath d='M86 92 L106 72' stroke-width='1.7'/%3E%3Crect x='76' y='136' width='20' height='14' rx='2'/%3E%3Cpath d='M86 150 v18'/%3E%3C!-- Шафа керування / ПЛК / АВР --%3E%3Crect x='250' y='44' width='78' height='112' rx='6'/%3E%3Cline x1='289' y1='44' x2='289' y2='156'/%3E%3Crect x='260' y='62' width='20' height='10' rx='1.5'/%3E%3Cpath d='M260 84 h20M260 94 h15M298 68 h20M298 78 h16'/%3E%3Ccircle cx='306' cy='132' r='6'/%3E%3C!-- Трансформатор / котушки --%3E%3Cpath d='M72 268 h24 v-36 h20 v36 h24'/%3E%3Ccircle cx='96' cy='250' r='16'/%3E%3Ccircle cx='120' cy='250' r='16'/%3E%3C!-- Датчик тиску / трансмітер --%3E%3Crect x='314' y='234' width='56' height='42' rx='8'/%3E%3Ccircle cx='342' cy='255' r='11'/%3E%3Cpath d='M342 276 v28 M330 304 h24'/%3E%3C!-- Дрібні інженерні хрестики та лінії зв'язку --%3E%3Cpath d='M188 118 h14 M195 111 v14' stroke-opacity='0.09'/%3E%3Cpath d='M212 292 h14 M219 285 v14' stroke-opacity='0.09'/%3E%3Cpath d='M130 92 h120 M328 100 h46 v134' stroke-dasharray='5 5' stroke-opacity='0.055'/%3E%3C/g%3E%3C/svg%3E\")";
+    "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='440' height='360' viewBox='0 0 440 360'%3E%3Cg fill='none' stroke='%231e3a8a' stroke-opacity='0.075' stroke-width='1.35' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='86' cy='92' r='44'/%3E%3Ccircle cx='86' cy='92' r='36' stroke-dasharray='3 5'/%3E%3Cpath d='M58 106 A34 34 0 0 1 114 106'/%3E%3Cpath d='M86 92 L106 72' stroke-width='1.7'/%3E%3Crect x='76' y='136' width='20' height='14' rx='2'/%3E%3Cpath d='M86 150 v18'/%3E%3Crect x='250' y='44' width='78' height='112' rx='6'/%3E%3Cline x1='289' y1='44' x2='289' y2='156'/%3E%3Crect x='260' y='62' width='20' height='10' rx='1.5'/%3E%3Cpath d='M260 84 h20M260 94 h15M298 68 h20M298 78 h16'/%3E%3Ccircle cx='306' cy='132' r='6'/%3E%3Cpath d='M72 268 h24 v-36 h20 v36 h24'/%3E%3Ccircle cx='96' cy='250' r='16'/%3E%3Ccircle cx='120' cy='250' r='16'/%3E%3Crect x='314' y='234' width='56' height='42' rx='8'/%3E%3Ccircle cx='342' cy='255' r='11'/%3E%3Cpath d='M342 276 v28 M330 304 h24'/%3E%3Cpath d='M188 118 h14 M195 111 v14' stroke-opacity='0.09'/%3E%3Cpath d='M212 292 h14 M219 285 v14' stroke-opacity='0.09'/%3E%3Cpath d='M130 92 h120 M328 100 h46 v134' stroke-dasharray='5 5' stroke-opacity='0.055'/%3E%3C/g%3E%3C/svg%3E\")";
 
-  // Екран обов'язкового входу при першому відкритті або після виходу
   if (!currentUser) {
     return (
       <div
@@ -1184,7 +1331,6 @@ export default function App() {
             </div>
           </div>
 
-          {/* Глобальний перемикач території */}
           <div className="bg-slate-50 p-3 rounded-xl border border-slate-200/80 space-y-1.5">
             <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
               <MapPin className="w-3.5 h-3.5 text-indigo-600" /> Територія
@@ -1203,7 +1349,6 @@ export default function App() {
             </select>
           </div>
 
-          {/* Навігація */}
           <nav className="space-y-1">
             {navItems.map((item) => {
               const Icon = item.icon;
@@ -1233,7 +1378,6 @@ export default function App() {
           </nav>
         </div>
 
-        {/* Блок авторизації та дій */}
         <div className="space-y-2.5 pt-4 border-t border-slate-100">
           <div className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-xl bg-slate-50 border border-slate-200/80">
             <div className="min-w-0">
@@ -1377,7 +1521,7 @@ export default function App() {
       <main className="relative z-10 flex-1 p-4 md:p-8 pb-24 md:pb-8 max-w-6xl w-full mx-auto">
         {activeTab === 'dashboard' && (
           <div className="space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h2 className="text-2xl font-bold text-slate-900">Огляд стану</h2>
                 <p className="text-sm text-slate-500 mt-0.5">
@@ -1387,12 +1531,35 @@ export default function App() {
                   </span>
                 </p>
               </div>
-              <button
-                onClick={() => setActiveTab('territories')}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 hover:text-indigo-700"
-              >
-                Змінити територію <ChevronRight className="w-4 h-4" />
-              </button>
+              <div className="flex items-center gap-2 flex-wrap">
+                <button
+                  type="button"
+                  onClick={handleExportJson}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 shadow-sm"
+                >
+                  <Download className="w-3.5 h-3.5" /> Експорт JSON
+                </button>
+                <button
+                  type="button"
+                  onClick={() => importInputRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 shadow-sm"
+                >
+                  <Upload className="w-3.5 h-3.5" /> Імпорт JSON
+                </button>
+                <input
+                  ref={importInputRef}
+                  type="file"
+                  accept="application/json,.json"
+                  onChange={handleImportJson}
+                  className="hidden"
+                />
+                <button
+                  onClick={() => setActiveTab('territories')}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-700 px-2 py-1.5"
+                >
+                  Території <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
             </div>
 
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -1473,6 +1640,32 @@ export default function App() {
                       >
                         {tk.status}
                       </span>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+              <div className="p-4 border-b border-slate-100 flex items-center justify-between">
+                <h3 className="font-bold text-slate-900">Журнал змін (автозбереження у браузері)</h3>
+                <span className="text-xs text-slate-400">{activityLog.length} записів</span>
+              </div>
+              <div className="divide-y divide-slate-100 max-h-60 overflow-y-auto">
+                {activityLog.length === 0 ? (
+                  <p className="p-5 text-xs text-slate-500 text-center">
+                    Поки що змін не зафіксовано. Дані автоматично зберігаються у браузері.
+                  </p>
+                ) : (
+                  activityLog.map((entry) => (
+                    <div
+                      key={entry.id}
+                      className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs"
+                    >
+                      <span className="text-slate-700">
+                        <b className="font-semibold text-slate-900">{entry.actor}</b> — {entry.action}
+                      </span>
+                      <span className="text-slate-400 shrink-0 font-mono">{entry.time}</span>
                     </div>
                   ))
                 )}
@@ -1758,7 +1951,6 @@ export default function App() {
               )}
             </div>
 
-            {/* Підпункти (категорії) резерву */}
             <div className="flex items-center gap-2 flex-wrap">
               <button
                 type="button"
@@ -2047,7 +2239,7 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => handleDeleteKnowledge(item.id)}
-                          className="px-2 py-1 text-xs font-semibold rounded-lg bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100"
+                          className="px-2.5 py-1 text-xs font-semibold rounded-lg bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100"
                         >
                           Видалити
                         </button>
