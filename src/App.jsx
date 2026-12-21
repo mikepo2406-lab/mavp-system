@@ -372,11 +372,15 @@ export default function App() {
   const [knowledgeBase, setKnowledgeBase] = useState(KNOWLEDGE_BASE);
   const [selectedKnowledge, setSelectedKnowledge] = useState(null);
   const [isKnowledgeModalOpen, setIsKnowledgeModalOpen] = useState(false);
+  const [editingKnowledgeId, setEditingKnowledgeId] = useState(null);
+  const [knowledgeError, setKnowledgeError] = useState('');
   const [newKnowledge, setNewKnowledge] = useState({
     title: '',
     category: 'Електрочастина',
     desc: '',
     content: '',
+    pdfName: '',
+    pdfDataUrl: '',
   });
 
   // Керування користувачами (тільки під адміном)
@@ -784,19 +788,117 @@ export default function App() {
     setIsEquipmentModalOpen(false);
   };
 
-  const handleCreateKnowledge = (e) => {
+  const openCreateKnowledgeModal = () => {
+    if (!isAdminActive) return;
+    setEditingKnowledgeId(null);
+    setKnowledgeError('');
+    setNewKnowledge({
+      title: '',
+      category: 'Електрочастина',
+      desc: '',
+      content: '',
+      pdfName: '',
+      pdfDataUrl: '',
+    });
+    setIsKnowledgeModalOpen(true);
+  };
+
+  const openEditKnowledgeModal = (item) => {
+    if (!isAdminActive) return;
+    setSelectedKnowledge(null);
+    setEditingKnowledgeId(item.id);
+    setKnowledgeError('');
+    setNewKnowledge({
+      title: item.title || '',
+      category: item.category || 'Електрочастина',
+      desc: item.desc || '',
+      content: item.content || '',
+      pdfName: item.pdfName || '',
+      pdfDataUrl: item.pdfDataUrl || '',
+    });
+    setIsKnowledgeModalOpen(true);
+  };
+
+  const handleKnowledgePdfChange = (e) => {
+    if (!isAdminActive) return;
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const isPdf =
+      file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+    if (!isPdf) {
+      setKnowledgeError('Оберіть файл у форматі PDF.');
+      e.target.value = '';
+      return;
+    }
+    // Обмеження розміру для безпечного збереження у стані браузера (10 МБ)
+    if (file.size > 10 * 1024 * 1024) {
+      setKnowledgeError('Розмір PDF-файлу не повинен перевищувати 10 МБ.');
+      e.target.value = '';
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      setKnowledgeError('');
+      setNewKnowledge((prev) => ({
+        ...prev,
+        pdfName: file.name,
+        pdfDataUrl: typeof reader.result === 'string' ? reader.result : '',
+      }));
+    };
+    reader.onerror = () => {
+      setKnowledgeError('Не вдалося прочитати PDF-файл.');
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleSaveKnowledge = (e) => {
     e.preventDefault();
     if (!isAdminActive || !newKnowledge.title.trim()) return;
-    const created = {
-      id: `kb-${Date.now().toString().slice(-4)}`,
+
+    const payload = {
       title: newKnowledge.title.trim(),
       category: newKnowledge.category,
       desc: newKnowledge.desc.trim() || 'Інструкція / технічна довідка.',
-      content: newKnowledge.content.trim() || 'Детальний текст інструкції ще не заповнено.',
+      content: newKnowledge.content.trim(),
+      pdfName: newKnowledge.pdfName || '',
+      pdfDataUrl: newKnowledge.pdfDataUrl || '',
     };
-    setKnowledgeBase((prev) => [created, ...prev]);
-    setNewKnowledge({ title: '', category: 'Електрочастина', desc: '', content: '' });
+
+    if (editingKnowledgeId) {
+      setKnowledgeBase((prev) =>
+        prev.map((item) =>
+          item.id === editingKnowledgeId ? { ...item, ...payload } : item
+        )
+      );
+    } else {
+      const created = {
+        id: `kb-${Date.now().toString().slice(-4)}`,
+        ...payload,
+      };
+      setKnowledgeBase((prev) => [created, ...prev]);
+    }
+
+    setEditingKnowledgeId(null);
+    setKnowledgeError('');
+    setNewKnowledge({
+      title: '',
+      category: 'Електрочастина',
+      desc: '',
+      content: '',
+      pdfName: '',
+      pdfDataUrl: '',
+    });
     setIsKnowledgeModalOpen(false);
+  };
+
+  const handleDeleteKnowledge = (itemId) => {
+    if (!isAdminActive) return;
+    setKnowledgeBase((prev) => prev.filter((item) => item.id !== itemId));
+    if (selectedKnowledge?.id === itemId) {
+      setSelectedKnowledge(null);
+    }
   };
 
   const handleCreateReserveItem = (e) => {
@@ -1732,12 +1834,12 @@ export default function App() {
               <div>
                 <h2 className="text-2xl font-bold text-slate-900">База знань</h2>
                 <p className="text-sm text-slate-500 mt-0.5">
-                  Інструкції, схеми та коди помилок для швидкої діагностики
+                  Інструкції, схеми, PDF-документи та коди помилок
                 </p>
               </div>
               {isAdminActive && (
                 <button
-                  onClick={() => setIsKnowledgeModalOpen(true)}
+                  onClick={openCreateKnowledgeModal}
                   className="inline-flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold px-4 py-2.5 rounded-xl shadow-sm transition-colors"
                 >
                   <Plus className="w-4 h-4" />
@@ -1747,20 +1849,65 @@ export default function App() {
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {knowledgeBase.map((item) => (
-                <button
+                <div
                   key={item.id}
-                  onClick={() => setSelectedKnowledge(item)}
-                  className="text-left bg-white rounded-2xl p-5 border border-slate-200 hover:border-indigo-300 shadow-sm transition-colors"
+                  className="bg-white rounded-2xl p-5 border border-slate-200 hover:border-indigo-300 shadow-sm transition-colors flex flex-col justify-between gap-4"
                 >
-                  <div className="flex items-center justify-between mb-2">
-                    <FileText className="w-5 h-5 text-indigo-600" />
-                    <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600">
-                      {item.category}
-                    </span>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedKnowledge(item)}
+                    className="text-left space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <FileText className="w-5 h-5 text-indigo-600" />
+                      <div className="flex items-center gap-1.5">
+                        {item.pdfDataUrl && (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200">
+                            PDF
+                          </span>
+                        )}
+                        <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600">
+                          {item.category}
+                        </span>
+                      </div>
+                    </div>
+                    <h3 className="font-bold text-slate-900">{item.title}</h3>
+                    <p className="text-xs text-slate-500">{item.desc}</p>
+                    {item.pdfName && (
+                      <p className="text-[11px] text-indigo-600 font-medium truncate">
+                        Файл: {item.pdfName}
+                      </p>
+                    )}
+                  </button>
+
+                  <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedKnowledge(item)}
+                      className="text-xs font-semibold text-indigo-600 hover:underline"
+                    >
+                      Відкрити інструкцію
+                    </button>
+                    {isAdminActive && (
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => openEditKnowledgeModal(item)}
+                          className="px-2.5 py-1 text-xs font-semibold rounded-lg bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100"
+                        >
+                          Редагувати
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteKnowledge(item.id)}
+                          className="px-2 py-1 text-xs font-semibold rounded-lg bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100"
+                        >
+                          Видалити
+                        </button>
+                      </div>
+                    )}
                   </div>
-                  <h3 className="font-bold text-slate-900">{item.title}</h3>
-                  <p className="text-xs text-slate-500 mt-1">{item.desc}</p>
-                </button>
+                </div>
               ))}
             </div>
           </div>
@@ -2197,12 +2344,19 @@ export default function App() {
       {/* Модалка статті бази знань */}
       {selectedKnowledge && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full shadow-xl border border-slate-200 overflow-hidden">
+          <div className="bg-white rounded-2xl max-w-3xl w-full shadow-xl border border-slate-200 overflow-hidden max-h-[90vh] flex flex-col">
             <div className="p-5 border-b border-slate-100 flex items-start justify-between gap-2">
               <div>
-                <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600">
-                  {selectedKnowledge.category}
-                </span>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600">
+                    {selectedKnowledge.category}
+                  </span>
+                  {selectedKnowledge.pdfName && (
+                    <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200">
+                      PDF: {selectedKnowledge.pdfName}
+                    </span>
+                  )}
+                </div>
                 <h3 className="text-lg font-bold text-slate-900 mt-1.5">{selectedKnowledge.title}</h3>
               </div>
               <button
@@ -2213,14 +2367,52 @@ export default function App() {
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <div className="p-5 space-y-3 text-sm text-slate-700">
+            <div className="p-5 space-y-4 text-sm text-slate-700 overflow-y-auto">
               <p className="font-medium text-slate-900">{selectedKnowledge.desc}</p>
-              <p className="whitespace-pre-line text-slate-600 leading-relaxed">
-                {selectedKnowledge.content ||
-                  'Детальна інструкція буде додана в наступному оновленні.'}
-              </p>
+              {selectedKnowledge.content && (
+                <p className="whitespace-pre-line text-slate-600 leading-relaxed">
+                  {selectedKnowledge.content}
+                </p>
+              )}
+              {selectedKnowledge.pdfDataUrl ? (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-slate-600">
+                      Прикріплений PDF-документ
+                    </span>
+                    <a
+                      href={selectedKnowledge.pdfDataUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-xs font-semibold text-indigo-600 hover:underline"
+                    >
+                      Відкрити PDF у новій вкладці
+                    </a>
+                  </div>
+                  <iframe
+                    src={selectedKnowledge.pdfDataUrl}
+                    title={selectedKnowledge.pdfName || selectedKnowledge.title}
+                    className="w-full h-96 rounded-xl border border-slate-200 bg-slate-50"
+                  />
+                </div>
+              ) : (
+                !selectedKnowledge.content && (
+                  <p className="text-slate-500">
+                    Детальна інструкція або PDF-файл ще не додані.
+                  </p>
+                )
+              )}
             </div>
-            <div className="p-4 bg-slate-50 border-t border-slate-100 flex justify-end">
+            <div className="p-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
+              {isAdminActive && (
+                <button
+                  type="button"
+                  onClick={() => openEditKnowledgeModal(selectedKnowledge)}
+                  className="px-4 py-2 text-sm font-semibold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 rounded-xl"
+                >
+                  Редагувати
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setSelectedKnowledge(null)}
@@ -2233,26 +2425,36 @@ export default function App() {
         </div>
       )}
 
-      {/* Модалка додавання статті в базу знань */}
+      {/* Модалка створення / редагування статті в базі знань (тільки Admin) */}
       {isKnowledgeModalOpen && isAdminActive && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
           <form
-            onSubmit={handleCreateKnowledge}
-            className="bg-white rounded-2xl max-w-md w-full shadow-xl border border-slate-200 overflow-hidden"
+            onSubmit={handleSaveKnowledge}
+            className="bg-white rounded-2xl max-w-lg w-full shadow-xl border border-slate-200 overflow-hidden max-h-[90vh] flex flex-col"
           >
             <div className="p-5 border-b border-slate-100 flex items-center justify-between">
               <h3 className="font-bold text-slate-900 flex items-center gap-2">
-                <BookOpen className="w-5 h-5 text-indigo-600" /> Нова стаття бази знань
+                <BookOpen className="w-5 h-5 text-indigo-600" />
+                {editingKnowledgeId ? 'Редагування статті бази знань' : 'Нова стаття бази знань'}
               </h3>
               <button
                 type="button"
-                onClick={() => setIsKnowledgeModalOpen(false)}
+                onClick={() => {
+                  setIsKnowledgeModalOpen(false);
+                  setEditingKnowledgeId(null);
+                  setKnowledgeError('');
+                }}
                 className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <div className="p-5 space-y-4">
+            <div className="p-5 space-y-4 overflow-y-auto">
+              {knowledgeError && (
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-700">
+                  {knowledgeError}
+                </div>
+              )}
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">Назва *</label>
                 <input
@@ -2289,21 +2491,54 @@ export default function App() {
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  Текст інструкції
+                  Текст інструкції та PDF-файл
                 </label>
                 <textarea
                   rows={4}
-                  placeholder="Кроки діагностики, параметри, посилання..."
+                  placeholder="Кроки діагностики, параметри, примітки..."
                   value={newKnowledge.content}
                   onChange={(e) => setNewKnowledge({ ...newKnowledge, content: e.target.value })}
                   className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
                 />
+                <div className="mt-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <label className="text-xs font-semibold text-slate-700">
+                      Вставити PDF-файл (до 10 МБ)
+                    </label>
+                    {newKnowledge.pdfDataUrl && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setNewKnowledge((prev) => ({ ...prev, pdfName: '', pdfDataUrl: '' }))
+                        }
+                        className="text-xs font-semibold text-rose-600 hover:underline"
+                      >
+                        Прибрати PDF
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    type="file"
+                    accept="application/pdf,.pdf"
+                    onChange={handleKnowledgePdfChange}
+                    className="block w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100"
+                  />
+                  {newKnowledge.pdfName && (
+                    <p className="text-[11px] text-emerald-700 font-medium truncate">
+                      Прикріплено: {newKnowledge.pdfName}
+                    </p>
+                  )}
+                </div>
               </div>
             </div>
             <div className="p-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => setIsKnowledgeModalOpen(false)}
+                onClick={() => {
+                  setIsKnowledgeModalOpen(false);
+                  setEditingKnowledgeId(null);
+                  setKnowledgeError('');
+                }}
                 className="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-200/70 rounded-xl"
               >
                 Скасувати
@@ -2312,7 +2547,7 @@ export default function App() {
                 type="submit"
                 className="px-4 py-2 text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-sm"
               >
-                Зберегти статтю
+                {editingKnowledgeId ? 'Зберегти зміни' : 'Зберегти статтю'}
               </button>
             </div>
           </form>
