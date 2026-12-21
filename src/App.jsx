@@ -181,6 +181,7 @@ const INITIAL_TICKETS = [
     description: 'Завищені покази тиску на 0.4 бар відносно контрольного манометра.',
     priority: 'Високий',
     status: 'Нова',
+    author: 'Сидоренко М. (Оператор зміни)',
     assignee: 'Коваленко С.',
     createdAt: '20.12.2026',
   },
@@ -193,6 +194,7 @@ const INITIAL_TICKETS = [
     description: 'Періодично з’являється попередження про перегрів радіатора (Alarm 29).',
     priority: 'Середній',
     status: 'В роботі',
+    author: 'Сидоренко М. (Оператор зміни)',
     assignee: 'Іванов О.',
     createdAt: '19.12.2026',
   },
@@ -205,6 +207,7 @@ const INITIAL_TICKETS = [
     description: 'Планова протяжка клем у коробці виводів та замір опору ізоляції.',
     priority: 'Низький',
     status: 'Виконано',
+    author: 'Полинько М. (M&AVP)',
     assignee: 'Петренко В.',
     createdAt: '15.12.2026',
   },
@@ -334,7 +337,10 @@ export default function App() {
   // Модальне вікно нової заявки
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [newTicket, setNewTicket] = useState({
-    equipmentId: INITIAL_EQUIPMENT[0].id,
+    equipmentId: '',
+    equipmentName: '',
+    location: INITIAL_TERRITORIES[0].id,
+    type: 'Електрочастина',
     description: '',
     priority: 'Середній',
     assignee: 'Іванов О.',
@@ -408,6 +414,9 @@ export default function App() {
   );
   const canManageReserve = isAdminActive;
   const canApproveTickets = Boolean(currentUser && (currentUser.role === 'admin' || isAdmin));
+  const canTakeTickets = Boolean(
+    currentUser && ['admin', 'engineer', 'electrician'].includes(currentUser.role)
+  );
 
   // Захист від "білого екрана" при зміні ролі/виході: повертаємо на доступну вкладку
   useEffect(() => {
@@ -479,34 +488,43 @@ export default function App() {
       openAuthForSwitch('Увійдіть у свій обліковий запис, щоб подати заявку.');
       return;
     }
-    const defaultEq = eqId || visibleEquipment[0]?.id || equipmentList[0]?.id || '';
-    const parts = (currentUser.name || '').split(' ');
+    const matchedEq = eqId ? equipmentList.find((item) => item.id === eqId) : null;
     setNewTicket({
-      equipmentId: defaultEq,
+      equipmentId: matchedEq ? matchedEq.id : '',
+      equipmentName: matchedEq ? matchedEq.name : '',
+      location: matchedEq
+        ? matchedEq.location
+        : selectedTerritory !== 'Усі'
+        ? selectedTerritory
+        : territories[0]?.id || '',
+      type: matchedEq ? matchedEq.type : 'Електрочастина',
       description: '',
       priority: 'Середній',
-      assignee: `${parts[0] || ''} ${parts[1] || ''}`.trim() || currentUser.name,
     });
     setIsModalOpen(true);
   };
 
   const handleCreateTicket = (e) => {
     e.preventDefault();
-    if (!currentUser || !newTicket.description.trim()) return;
-    const eq = equipmentList.find((item) => item.id === newTicket.equipmentId) || equipmentList[0];
+    if (!currentUser || !newTicket.description.trim() || !newTicket.equipmentName.trim()) return;
+    const typedName = newTicket.equipmentName.trim().toLowerCase();
+    const matchedEq =
+      equipmentList.find((item) => item.id === newTicket.equipmentId) ||
+      equipmentList.find((item) => item.name.toLowerCase() === typedName);
     const created = {
       id: `TK-${Math.floor(104 + Math.random() * 890)}`,
-      equipmentId: eq ? eq.id : '',
-      equipmentName: eq ? eq.name : 'Не вказано',
+      equipmentId: matchedEq ? matchedEq.id : '',
+      equipmentName: newTicket.equipmentName.trim(),
       location:
-        eq ? eq.location : selectedTerritory !== 'Усі' ? selectedTerritory : territories[0]?.id || '',
-      type: eq ? eq.type : 'Електрочастина',
+        newTicket.location ||
+        (matchedEq ? matchedEq.location : selectedTerritory !== 'Усі' ? selectedTerritory : territories[0]?.id || ''),
+      type: matchedEq ? matchedEq.type : newTicket.type || 'Електрочастина',
       description: newTicket.description.trim(),
       priority: newTicket.priority,
       status: 'Нова',
       approvedBy: null,
       author: currentUser.name,
-      assignee: newTicket.assignee,
+      assignee: null,
       createdAt: new Date().toLocaleDateString('uk-UA'),
     };
     setTickets((prev) => [created, ...prev]);
@@ -535,6 +553,32 @@ export default function App() {
       prev.map((tk) =>
         tk.id === ticketId
           ? { ...tk, status: 'В роботі', approvedBy: currentUser?.name || 'Адмін' }
+          : tk
+      )
+    );
+  };
+
+  // Підтвердження взяття заявки виконавчим персоналом (Електромонтери, Інженери, Адмін)
+  const handleTakeTicket = (ticketId) => {
+    if (!canTakeTickets || !currentUser) return;
+    const takenAt = new Date().toLocaleString('uk-UA', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+    setTickets((prev) =>
+      prev.map((tk) =>
+        tk.id === ticketId
+          ? {
+              ...tk,
+              status: tk.status === 'Нова' ? 'В роботі' : tk.status,
+              assignee: currentUser.name,
+              takenBy: currentUser.name,
+              takenByRole: currentUser.roleLabel,
+              takenAt,
+            }
           : tk
       )
     );
@@ -1626,12 +1670,30 @@ export default function App() {
                     </div>
                     <p className="text-sm text-slate-600">{tk.description}</p>
                     <p className="text-xs text-slate-400">
-                      Відповідальний: {tk.assignee} • Створено: {tk.createdAt}
+                      Створив: <b className="text-slate-600 font-medium">{tk.author || 'Не вказано'}</b>
+                      {tk.assignee ? ` • Відповідальний: ${tk.assignee}` : ''} • Створено: {tk.createdAt}
+                      {tk.takenBy
+                        ? ` • Взяв у роботу: ${tk.takenBy}${tk.takenAt ? ` (${tk.takenAt})` : ''}`
+                        : ''}
                       {tk.approvedBy ? ` • Підтвердив: ${tk.approvedBy}` : ''}
                     </p>
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                    {canTakeTickets && tk.takenBy !== currentUser?.name && tk.status !== 'Виконано' && (
+                      <button
+                        type="button"
+                        onClick={() => handleTakeTicket(tk.id)}
+                        className="inline-flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition-colors"
+                      >
+                        <Wrench className="w-3.5 h-3.5" /> Взяти заявку
+                      </button>
+                    )}
+                    {tk.takenBy === currentUser?.name && tk.status !== 'Виконано' && (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1 rounded-xl bg-indigo-50 text-indigo-700 border border-indigo-200">
+                        <UserCheck className="w-3.5 h-3.5" /> Підтверджено вами
+                      </span>
+                    )}
                     {tk.status === 'Нова' && canApproveTickets && (
                       <button
                         onClick={() => handleApproveTicket(tk.id)}
@@ -1642,7 +1704,7 @@ export default function App() {
                     )}
                     <select
                       value={tk.status}
-                      disabled={!canApproveTickets}
+                      disabled={!canApproveTickets && !canTakeTickets}
                       onChange={(e) => handleStatusChange(tk.id, e.target.value)}
                       className={`text-xs font-semibold px-3 py-1.5 rounded-xl border focus:outline-none disabled:opacity-60 ${statusBadge(
                         tk.status
@@ -1823,19 +1885,59 @@ export default function App() {
             <div className="p-5 space-y-4">
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  Обладнання
+                  Обладнання *
                 </label>
-                <select
-                  value={newTicket.equipmentId}
-                  onChange={(e) => setNewTicket({ ...newTicket, equipmentId: e.target.value })}
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white"
-                >
+                <input
+                  type="text"
+                  required
+                  list="equipment-suggestions"
+                  placeholder="Наприклад: Насос Н-3 або Щит освітлення №2"
+                  value={newTicket.equipmentName}
+                  onChange={(e) =>
+                    setNewTicket({
+                      ...newTicket,
+                      equipmentId: '',
+                      equipmentName: e.target.value,
+                    })
+                  }
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                />
+                <datalist id="equipment-suggestions">
                   {equipmentList.map((eq) => (
-                    <option key={eq.id} value={eq.id}>
-                      {eq.invNumber} — {eq.name} ({eq.location})
-                    </option>
+                    <option key={eq.id} value={eq.name} />
                   ))}
-                </select>
+                </datalist>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    Територія
+                  </label>
+                  <select
+                    value={newTicket.location}
+                    onChange={(e) => setNewTicket({ ...newTicket, location: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white"
+                  >
+                    {territories.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    Напрям
+                  </label>
+                  <select
+                    value={newTicket.type}
+                    onChange={(e) => setNewTicket({ ...newTicket, type: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white"
+                  >
+                    <option value="Електрочастина">Електрочастина</option>
+                    <option value="КВПіА">КВПіА</option>
+                  </select>
+                </div>
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">
@@ -1867,14 +1969,11 @@ export default function App() {
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-600 mb-1">
-                    Виконавець
+                    Заявник (акаунт)
                   </label>
-                  <input
-                    type="text"
-                    value={newTicket.assignee}
-                    onChange={(e) => setNewTicket({ ...newTicket, assignee: e.target.value })}
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
-                  />
+                  <div className="px-3 py-2 text-sm border border-slate-200 rounded-xl bg-slate-50 text-slate-700 font-medium truncate">
+                    {currentUser.name}
+                  </div>
                 </div>
               </div>
             </div>
