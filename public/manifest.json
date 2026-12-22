@@ -1,0 +1,10 @@
+{
+"name": "M&AVP — Електро • КВПіА • ТОіР",
+"short_name": "M&AVP",
+"description": "Облік обладнання, резерву, заявок та бази знань",
+"start_url": "/",
+"display": "standalone",
+"background_color": "#eef3f8",
+"theme_color": "#4f46e5",
+"lang": "uk"
+}
