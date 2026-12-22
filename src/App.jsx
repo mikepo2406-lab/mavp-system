@@ -300,6 +300,7 @@ const DEMO_USERS = [
     name: 'Полинько М. (M&AVP)',
     role: 'admin',
     roleLabel: 'Адміністратор / Підтверджувач',
+    territory: 'Усі',
     pin: '1234',
   },
   {
@@ -307,6 +308,7 @@ const DEMO_USERS = [
     name: 'Коваленко С. (Інженер КВПіА)',
     role: 'engineer',
     roleLabel: 'Інженер (заявки, база знань, резерв)',
+    territory: 'Котельня',
     pin: '2222',
   },
   {
@@ -314,6 +316,7 @@ const DEMO_USERS = [
     name: 'Петренко В. (Електромонтер)',
     role: 'electrician',
     roleLabel: 'Електромонтер (заявки, база знань, резерв)',
+    territory: 'Цех №1',
     pin: '3333',
   },
   {
@@ -321,6 +324,7 @@ const DEMO_USERS = [
     name: 'Сидоренко М. (Оператор зміни)',
     role: 'requester',
     roleLabel: 'Заявник (подача заявок)',
+    territory: 'Складський комплекс',
     pin: '0000',
   },
 ];
@@ -493,11 +497,13 @@ export default function App() {
   const [isAddUserOpen, setIsAddUserOpen] = useState(false);
   const [newUserName, setNewUserName] = useState('');
   const [newUserRole, setNewUserRole] = useState('requester');
+  const [newUserTerritory, setNewUserTerritory] = useState('Усі');
   const [newUserPin, setNewUserPin] = useState('');
 
   const [editingUserId, setEditingUserId] = useState(null);
   const [editUserName, setEditUserName] = useState('');
   const [editUserRole, setEditUserRole] = useState('requester');
+  const [editUserTerritory, setEditUserTerritory] = useState('Усі');
   const [editUserPin, setEditUserPin] = useState('');
 
   // Резерв
@@ -535,14 +541,29 @@ export default function App() {
     currentUser && ['admin', 'engineer', 'electrician'].includes(currentUser.role)
   );
 
-  const pushLog = (action, actorName = currentUser?.name || 'Система') => {
+  // Ефективна територія резерву: якщо користувач прив'язаний до конкретної території — обмежуємо нею
+  const effectiveReserveTerritory = useMemo(() => {
+    const userTerritory = currentUser?.territory;
+    if (userTerritory && userTerritory !== 'Усі') {
+      return userTerritory;
+    }
+    return selectedTerritory;
+  }, [currentUser, selectedTerritory]);
+
+  const pushLog = (action, actorOverride = null) => {
+    const actor = actorOverride || currentUser?.name || 'Система';
     const time = new Date().toLocaleTimeString('uk-UA', {
       hour: '2-digit',
       minute: '2-digit',
       second: '2-digit',
     });
     setActivityLog((prev) => [
-      { id: `log-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, time, actor: actorName, action },
+      {
+        id: `log-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        time,
+        actor,
+        action,
+      },
       ...prev.slice(0, 29),
     ]);
   };
@@ -815,14 +836,14 @@ export default function App() {
   }, [tickets, selectedTerritory]);
 
   const visibleReserve = useMemo(() => {
+    if (!canViewReserve) return [];
     const byTerritory =
-      selectedTerritory === 'Усі'
+      effectiveReserveTerritory === 'Усі'
         ? reserveList
-        : reserveList.filter((item) => item.location === selectedTerritory);
+        : reserveList.filter((item) => item.location === effectiveReserveTerritory);
     if (selectedReserveCategory === 'Усі') return byTerritory;
     return byTerritory.filter((item) => (item.category || 'Інше') === selectedReserveCategory);
-  }, [reserveList, selectedTerritory, selectedReserveCategory]);
-
+  }, [canViewReserve, reserveList, effectiveReserveTerritory, selectedReserveCategory]);
   const filteredEquipment = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
     return visibleEquipment.filter((eq) => {
@@ -1008,6 +1029,9 @@ export default function App() {
     }
     setCurrentUser(user);
     setIsAdmin(user.role === 'admin');
+    if (user.territory && user.territory !== 'Усі') {
+      setSelectedTerritory(user.territory);
+    }
     setAuthPin('');
     setAuthError('');
     setAuthNotice('');
@@ -1051,6 +1075,7 @@ export default function App() {
       name: trimmedName,
       role: newUserRole,
       roleLabel: getRoleLabel(newUserRole),
+      territory: newUserTerritory || 'Усі',
       pin: trimmedPin,
     };
     setUsers((prev) => [...prev, createdUser]);
@@ -1058,10 +1083,11 @@ export default function App() {
     setNewUserName('');
     setNewUserPin('');
     setNewUserRole('requester');
+    setNewUserTerritory('Усі');
     setAuthError('');
     setAuthNotice(`Користувача «${createdUser.name}» додано (PIN: ${createdUser.pin}).`);
     setIsAddUserOpen(false);
-    pushLog(`Додав користувача «${createdUser.name}»`);
+    pushLog(`Додав користувача «${createdUser.name}» (${createdUser.territory})`);
   };
 
   const handleStartEditUser = (user) => {
@@ -1071,6 +1097,7 @@ export default function App() {
     setEditingUserId(user.id);
     setEditUserName(user.name);
     setEditUserRole(user.role);
+    setEditUserTerritory(user.territory || 'Усі');
     setEditUserPin(user.pin);
   };
 
@@ -1090,17 +1117,32 @@ export default function App() {
       return;
     }
     const updatedRoleLabel = getRoleLabel(editUserRole);
+    const updatedTerritory = editUserTerritory || 'Усі';
     setUsers((prev) =>
       prev.map((u) =>
         u.id === editingUserId
-          ? { ...u, name: trimmedName, role: editUserRole, roleLabel: updatedRoleLabel, pin: trimmedPin }
+          ? {
+              ...u,
+              name: trimmedName,
+              role: editUserRole,
+              roleLabel: updatedRoleLabel,
+              territory: updatedTerritory,
+              pin: trimmedPin,
+            }
           : u
       )
     );
     if (currentUser?.id === editingUserId) {
       setCurrentUser((prev) =>
         prev
-          ? { ...prev, name: trimmedName, role: editUserRole, roleLabel: updatedRoleLabel, pin: trimmedPin }
+          ? {
+              ...prev,
+              name: trimmedName,
+              role: editUserRole,
+              roleLabel: updatedRoleLabel,
+              territory: updatedTerritory,
+              pin: trimmedPin,
+            }
           : prev
       );
       if (editUserRole !== 'admin') setIsAdmin(false);
@@ -1710,6 +1752,59 @@ export default function App() {
               </div>
             </div>
 
+            {canViewReserve && (
+              <div className="bg-white rounded-2xl border border-amber-200/80 shadow-sm overflow-hidden">
+                <div className="p-4 border-b border-amber-100 flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-2">
+                    <PackageCheck className="w-4 h-4 text-amber-600" />
+                    <h3 className="font-bold text-slate-900">
+                      Наявний резерв ({effectiveReserveTerritory})
+                    </h3>
+                  </div>
+                  <button
+                    onClick={() => setActiveTab('reserve')}
+                    className="text-xs font-semibold text-amber-700 hover:underline"
+                  >
+                    Відкрити резерв
+                  </button>
+                </div>
+                <div className="divide-y divide-slate-100">
+                  {visibleReserve.length === 0 ? (
+                    <p className="p-5 text-xs text-slate-500 text-center">
+                      Для території «{effectiveReserveTerritory}» позицій у резерві немає.
+                    </p>
+                  ) : (
+                    visibleReserve.slice(0, 4).map((item) => (
+                      <div
+                        key={item.id}
+                        className="p-3.5 flex items-center justify-between gap-3 hover:bg-amber-50/30"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-[11px] font-bold text-amber-700">
+                              {item.invNumber}
+                            </span>
+                            <span className="text-sm font-semibold text-slate-900 truncate">
+                              {item.name}
+                            </span>
+                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
+                              {item.category || 'Інше'}
+                            </span>
+                          </div>
+                          <p className="text-xs text-slate-500 mt-0.5">
+                            {item.location} • {item.condition}
+                          </p>
+                        </div>
+                        <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 shrink-0">
+                          {item.quantity} шт.
+                        </span>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            )}
+
             <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
               <div className="p-4 border-b border-slate-100 flex items-center justify-between">
                 <h3 className="font-bold text-slate-900">Останні заявки</h3>
@@ -2051,7 +2146,8 @@ export default function App() {
                   <PackageCheck className="w-6 h-6 text-amber-600" /> База резервного обладнання
                 </h2>
                 <p className="text-sm text-slate-500 mt-0.5">
-                  Складський резерв для швидкої заміни • Територія: <b>{selectedTerritory}</b>
+                  Складський резерв для швидкої заміни • Територія:{' '}
+                  <b>{effectiveReserveTerritory}</b>
                   {!canManageReserve && ' • Режим перегляду'}
                 </p>
               </div>
@@ -2102,7 +2198,9 @@ export default function App() {
               {reserveCategories.map((cat) => {
                 const count = reserveList
                   .filter((r) =>
-                    selectedTerritory === 'Усі' ? true : r.location === selectedTerritory
+                    effectiveReserveTerritory === 'Усі'
+                      ? true
+                      : r.location === effectiveReserveTerritory
                   )
                   .filter((r) => (r.category || 'Інше') === cat)
                   .reduce((sum, r) => sum + r.quantity, 0);
@@ -3153,6 +3251,18 @@ export default function App() {
                                 className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg bg-white"
                               />
                             </div>
+                            <select
+                              value={editUserTerritory}
+                              onChange={(e) => setEditUserTerritory(e.target.value)}
+                              className="w-full px-2 py-1.5 text-xs border border-slate-200 rounded-lg bg-white"
+                            >
+                              <option value="Усі">Усі території</option>
+                              {territories.map((t) => (
+                                <option key={t.id} value={t.id}>
+                                  {t.name}
+                                </option>
+                              ))}
+                            </select>
                             <div className="flex justify-end gap-1.5">
                               <button
                                 type="button"
@@ -3175,7 +3285,8 @@ export default function App() {
                             <div className="min-w-0">
                               <p className="text-xs font-bold text-slate-800 truncate">{u.name}</p>
                               <p className="text-[11px] text-slate-500">
-                                {u.roleLabel} • PIN: <code>{u.pin}</code>
+                                {u.roleLabel} • Територія: <b>{u.territory || 'Усі'}</b> • PIN:{' '}
+                                <code>{u.pin}</code>
                               </p>
                             </div>
                             <div className="flex items-center gap-1 shrink-0">
@@ -3231,6 +3342,23 @@ export default function App() {
                       <option value="engineer">Інженер (заявки, база знань, резерв)</option>
                       <option value="electrician">Електромонтер (заявки, база знань, резерв)</option>
                       <option value="admin">Адміністратор / Підтверджувач</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">
+                      Прив’язка до території
+                    </label>
+                    <select
+                      value={newUserTerritory}
+                      onChange={(e) => setNewUserTerritory(e.target.value)}
+                      className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white"
+                    >
+                      <option value="Усі">Усі території</option>
+                      {territories.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.name}
+                        </option>
+                      ))}
                     </select>
                   </div>
                   <div>
