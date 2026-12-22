@@ -516,6 +516,10 @@ export default function App() {
 
   const [territoryError, setTerritoryError] = useState('');
 
+  // Модальне вікно опису виконаних робіт при закритті заявки
+  const [completingTicket, setCompletingTicket] = useState(null);
+  const [completionReport, setCompletionReport] = useState('');
+
   const isAdminActive = Boolean(isAdmin && currentUser?.role === 'admin');
   const canViewReserve = Boolean(
     currentUser && ['admin', 'engineer', 'electrician'].includes(currentUser.role)
@@ -525,6 +529,8 @@ export default function App() {
   );
   const canManageReserve = isAdminActive;
   const canApproveTickets = Boolean(currentUser && (currentUser.role === 'admin' || isAdmin));
+  const canApproveTicket = (tk) =>
+    Boolean(currentUser && (canApproveTickets || (tk?.author && tk.author === currentUser.name)));
   const canTakeTickets = Boolean(
     currentUser && ['admin', 'engineer', 'electrician'].includes(currentUser.role)
   );
@@ -926,13 +932,20 @@ export default function App() {
 
   const handleStatusChange = (ticketId, nextStatus) => {
     if (!canApproveTickets && !canTakeTickets) return;
+    if (nextStatus === 'Виконано') {
+      const target = tickets.find((tk) => tk.id === ticketId);
+      if (target) {
+        setCompletingTicket(target);
+        setCompletionReport(target.resolution || '');
+      }
+      return;
+    }
     setTickets((prev) =>
       prev.map((tk) =>
         tk.id === ticketId
           ? {
               ...tk,
               status: nextStatus,
-              approvedBy: nextStatus === 'Виконано' ? currentUser?.name || 'Адмін' : tk.approvedBy,
             }
           : tk
       )
@@ -940,8 +953,41 @@ export default function App() {
     pushLog(`Змінив статус заявки ${ticketId} на «${nextStatus}»`);
   };
 
+  const handleConfirmCompleteTicket = (e) => {
+    e.preventDefault();
+    if (!completingTicket) return;
+    const reportText = completionReport.trim();
+    if (!reportText) return;
+    const completedAt = new Date().toLocaleString('uk-UA', {
+      day: '2-digit',
+      month: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+    const completedBy = currentUser?.name || 'Адмін';
+
+    setTickets((prev) =>
+      prev.map((tk) =>
+        tk.id === completingTicket.id
+          ? {
+              ...tk,
+              status: 'Виконано',
+              resolution: reportText,
+              completedBy,
+              completedAt,
+              approvedBy: completedBy,
+            }
+          : tk
+      )
+    );
+    pushLog(`Виконав заявку ${completingTicket.id}: ${reportText}`);
+    setCompletingTicket(null);
+    setCompletionReport('');
+  };
+
   const handleApproveTicket = (ticketId) => {
-    if (!canApproveTickets) return;
+    const target = tickets.find((tk) => tk.id === ticketId);
+    if (!target || !canApproveTicket(target)) return;
     setTickets((prev) =>
       prev.map((tk) =>
         tk.id === ticketId
@@ -2198,18 +2244,41 @@ export default function App() {
                       </span>
                     </div>
                     <p className="text-sm text-slate-600">{tk.description}</p>
-                    <p className="text-xs text-slate-400">
-                      Створив: <b className="text-slate-600 font-medium">{tk.author || 'Не вказано'}</b>
-                      {tk.assignee ? ` • Відповідальний: ${tk.assignee}` : ''} • Створено: {tk.createdAt}
-                      {tk.takenBy
-                        ? ` • Взяв у роботу: ${tk.takenBy}${tk.takenAt ? ` (${tk.takenAt})` : ''}`
-                        : ''}
-                      {tk.approvedBy ? ` • Підтвердив: ${tk.approvedBy}` : ''}
-                    </p>
+                    <div className="text-xs text-slate-500 flex flex-wrap items-center gap-x-3 gap-y-1 pt-0.5">
+                      <span>
+                        Створив: <b className="text-slate-700 font-semibold">{tk.author || 'Не вказано'}</b> ({tk.createdAt})
+                      </span>
+                      <span>
+                        Взяв на опрацювання:{' '}
+                        {tk.takenBy ? (
+                          <b className="text-indigo-700 font-semibold">
+                            {tk.takenBy}{tk.takenAt ? ` (${tk.takenAt})` : ''}
+                          </b>
+                        ) : (
+                          <span className="text-slate-400">Ще не взято</span>
+                        )}
+                      </span>
+                      {tk.approvedBy && (
+                        <span>
+                          Підтвердив: <b className="text-emerald-700 font-semibold">{tk.approvedBy}</b>
+                        </span>
+                      )}
+                    </div>
+                    {tk.resolution && (
+                      <div className="mt-2 p-2.5 rounded-xl bg-emerald-50/80 border border-emerald-200/80 text-xs text-emerald-900">
+                        <span className="font-bold">Що виконано:</span> {tk.resolution}
+                        {(tk.completedBy || tk.completedAt) && (
+                          <span className="block text-[11px] text-emerald-700/80 mt-0.5">
+                            Завершив: {tk.completedBy || tk.approvedBy || '—'}
+                            {tk.completedAt ? ` • ${tk.completedAt}` : ''}
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0 flex-wrap">
-                    {canTakeTickets && tk.takenBy !== currentUser?.name && tk.status !== 'Виконано' && (
+                    {!tk.takenBy && canTakeTickets && tk.status !== 'Виконано' && (
                       <button
                         type="button"
                         onClick={() => handleTakeTicket(tk.id)}
@@ -2218,17 +2287,22 @@ export default function App() {
                         <Wrench className="w-3.5 h-3.5" /> Взяти заявку
                       </button>
                     )}
-                    {tk.takenBy === currentUser?.name && tk.status !== 'Виконано' && (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1 rounded-xl bg-indigo-50 text-indigo-700 border border-indigo-200">
-                        <UserCheck className="w-3.5 h-3.5" /> Підтверджено вами
-                      </span>
-                    )}
-                    {tk.status === 'Нова' && canApproveTickets && (
+                    {tk.status === 'Нова' && canApproveTicket(tk) && (
                       <button
+                        type="button"
                         onClick={() => handleApproveTicket(tk.id)}
                         className="inline-flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition-colors"
                       >
                         <UserCheck className="w-3.5 h-3.5" /> Підтвердити
+                      </button>
+                    )}
+                    {tk.status !== 'Виконано' && (canTakeTickets || canApproveTickets) && (
+                      <button
+                        type="button"
+                        onClick={() => handleStatusChange(tk.id, 'Виконано')}
+                        className="inline-flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 transition-colors"
+                      >
+                        <UserCheck className="w-3.5 h-3.5" /> Завершити / опис
                       </button>
                     )}
                     <select
@@ -2243,96 +2317,6 @@ export default function App() {
                       <option value="В роботі">В роботі</option>
                       <option value="Виконано">Виконано</option>
                     </select>
-                  </div>
-                </div>
-              ))}
-              {visibleTickets.length === 0 && (
-                <div className="bg-white rounded-2xl p-8 text-center text-sm text-slate-500 border border-slate-200">
-                  За обраною територією заявок немає.
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {activeTab === 'knowledge' && canViewKnowledge && (
-          <div className="space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <h2 className="text-2xl font-bold text-slate-900">База знань</h2>
-                <p className="text-sm text-slate-500 mt-0.5">
-                  Інструкції, схеми, PDF-документи та коди помилок
-                </p>
-              </div>
-              {isAdminActive && (
-                <button
-                  onClick={openCreateKnowledgeModal}
-                  className="inline-flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold px-4 py-2.5 rounded-xl shadow-sm transition-colors"
-                >
-                  <Plus className="w-4 h-4" />
-                  Додати статтю
-                </button>
-              )}
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {knowledgeBase.map((item) => (
-                <div
-                  key={item.id}
-                  className="bg-white rounded-2xl p-5 border border-slate-200 hover:border-indigo-300 shadow-sm transition-colors flex flex-col justify-between gap-4"
-                >
-                  <button
-                    type="button"
-                    onClick={() => setSelectedKnowledge(item)}
-                    className="text-left space-y-1.5"
-                  >
-                    <div className="flex items-center justify-between gap-2 mb-1">
-                      <FileText className="w-5 h-5 text-indigo-600" />
-                      <div className="flex items-center gap-1.5">
-                        {item.pdfDataUrl && (
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200">
-                            PDF
-                          </span>
-                        )}
-                        <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600">
-                          {item.category}
-                        </span>
-                      </div>
-                    </div>
-                    <h3 className="font-bold text-slate-900">{item.title}</h3>
-                    <p className="text-xs text-slate-500">{item.desc}</p>
-                    {item.pdfName && (
-                      <p className="text-[11px] text-indigo-600 font-medium truncate">
-                        Файл: {item.pdfName}
-                      </p>
-                    )}
-                  </button>
-
-                  <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setSelectedKnowledge(item)}
-                      className="text-xs font-semibold text-indigo-600 hover:underline"
-                    >
-                      Відкрити інструкцію
-                    </button>
-                    {isAdminActive && (
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => openEditKnowledgeModal(item)}
-                          className="px-2.5 py-1 text-xs font-semibold rounded-lg bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100"
-                        >
-                          Редагувати
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteKnowledge(item.id)}
-                          className="px-2.5 py-1 text-xs font-semibold rounded-lg bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100"
-                        >
-                          Видалити
-                        </button>
-                      </div>
-                    )}
                   </div>
                 </div>
               ))}
@@ -2943,44 +2927,31 @@ export default function App() {
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  Текст інструкції та PDF-файл
+                  Текст інструкції
                 </label>
                 <textarea
                   rows={4}
-                  placeholder="Кроки діагностики, параметри, примітки..."
+                  placeholder="Кроки діагностики, параметри, посилання..."
                   value={newKnowledge.content}
                   onChange={(e) => setNewKnowledge({ ...newKnowledge, content: e.target.value })}
                   className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
                 />
-                <div className="mt-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-                  <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <label className="text-xs font-semibold text-slate-700">
-                      Вставити PDF-файл (до 10 МБ)
-                    </label>
-                    {newKnowledge.pdfDataUrl && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setNewKnowledge((prev) => ({ ...prev, pdfName: '', pdfDataUrl: '' }))
-                        }
-                        className="text-xs font-semibold text-rose-600 hover:underline"
-                      >
-                        Прибрати PDF
-                      </button>
-                    )}
-                  </div>
-                  <input
-                    type="file"
-                    accept="application/pdf,.pdf"
-                    onChange={handleKnowledgePdfChange}
-                    className="block w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100"
-                  />
-                  {newKnowledge.pdfName && (
-                    <p className="text-[11px] text-emerald-700 font-medium truncate">
-                      Прикріплено: {newKnowledge.pdfName}
-                    </p>
-                  )}
-                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Прикріпити PDF-файл (необов’язково, до 10 МБ)
+                </label>
+                <input
+                  type="file"
+                  accept="application/pdf,.pdf"
+                  onChange={handleKnowledgePdfChange}
+                  className="w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100"
+                />
+                {newKnowledge.pdfName && (
+                  <p className="text-[11px] text-emerald-700 mt-1">
+                    Прикріплено: <b>{newKnowledge.pdfName}</b>
+                  </p>
+                )}
               </div>
             </div>
             <div className="p-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
@@ -3000,6 +2971,76 @@ export default function App() {
                 className="px-4 py-2 text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-sm"
               >
                 {editingKnowledgeId ? 'Зберегти зміни' : 'Зберегти статтю'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Модалка опису виконаних робіт */}
+      {completingTicket && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <form
+            onSubmit={handleConfirmCompleteTicket}
+            className="bg-white rounded-2xl max-w-md w-full shadow-xl border border-slate-200 overflow-hidden"
+          >
+            <div className="p-5 border-b border-slate-100 flex items-center justify-between">
+              <div>
+                <h3 className="font-bold text-slate-900">Завершення заявки {completingTicket.id}</h3>
+                <p className="text-xs text-slate-500 mt-0.5">{completingTicket.equipmentName}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setCompletingTicket(null);
+                  setCompletionReport('');
+                }}
+                className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-5 space-y-3">
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 space-y-1">
+                <p>
+                  <b className="text-slate-800">Створив:</b> {completingTicket.author || 'Не вказано'}
+                </p>
+                <p>
+                  <b className="text-slate-800">Взяв на опрацювання:</b>{' '}
+                  {completingTicket.takenBy || currentUser?.name || 'Не вказано'}
+                </p>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Опишіть, що було виконано *
+                </label>
+                <textarea
+                  required
+                  autoFocus
+                  rows={4}
+                  placeholder="Наприклад: замінено вентилятор охолодження, протягнуто клеми, перевірено роботу під навантаженням..."
+                  value={completionReport}
+                  onChange={(e) => setCompletionReport(e.target.value)}
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                />
+              </div>
+            </div>
+            <div className="p-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setCompletingTicket(null);
+                  setCompletionReport('');
+                }}
+                className="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-200/70 rounded-xl"
+              >
+                Скасувати
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-2 text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl shadow-sm"
+              >
+                Підтвердити виконання
               </button>
             </div>
           </form>
