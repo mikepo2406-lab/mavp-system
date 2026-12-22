@@ -90,6 +90,7 @@ const TRANSLATIONS = {
     addEquipmentBtn: 'Додати обладнання',
     addReserveBtn: 'Додати в резерв',
     addArticleBtn: 'Додати статтю',
+    autosaveActive: 'Автозбереження увімкнено',
   },
   en: {
     appName: 'M&AVP',
@@ -145,6 +146,7 @@ const TRANSLATIONS = {
     addEquipmentBtn: 'Add equipment',
     addReserveBtn: 'Add to reserve',
     addArticleBtn: 'Add article',
+    autosaveActive: 'Autosave enabled',
   },
 };
 
@@ -473,7 +475,6 @@ export default function App() {
   const [currentUser, setCurrentUser] = useState(null);
   const [users, setUsers] = useState(() => {
     if (!Array.isArray(saved?.users) || saved.users.length === 0) return DEMO_USERS;
-    // Міграція старих записів: не-адмінам повертаємо прив'язку до території
     return saved.users.map((u) => {
       if (u.role === 'admin') return { ...u, territory: 'Усі' };
       const demoMatch = DEMO_USERS.find((d) => d.id === u.id);
@@ -486,7 +487,7 @@ export default function App() {
   });
 
   const [isAdmin, setIsAdmin] = useState(false);
-  const [selectedTerritory, setSelectedTerritory] = useState('Усі');
+  const [selectedTerritory, setSelectedTerritory] = useState(saved?.selectedTerritory || 'Усі');
   const [territories, setTerritories] = useState(
     Array.isArray(saved?.territories) && saved.territories.length > 0
       ? saved.territories
@@ -515,6 +516,7 @@ export default function App() {
         STORAGE_KEY,
         JSON.stringify({
           lang,
+          selectedTerritory,
           users,
           territories,
           equipmentList,
@@ -527,7 +529,17 @@ export default function App() {
     } catch {
       // Ігноруємо помилки квоти сховища
     }
-  }, [lang, users, territories, equipmentList, reserveList, tickets, knowledgeBase, activityLog]);
+  }, [
+    lang,
+    selectedTerritory,
+    users,
+    territories,
+    equipmentList,
+    reserveList,
+    tickets,
+    knowledgeBase,
+    activityLog,
+  ]);
 
   const pushLog = (text, actorName) => {
     const entry = {
@@ -630,7 +642,6 @@ export default function App() {
   const canManageReserve = isAdminActive;
   const canApproveTickets = Boolean(currentUser && (currentUser.role === 'admin' || isAdmin));
 
-  // Жорстке блокування території для всіх не-адмінів
   const isTerritoryLocked = Boolean(currentUser && currentUser.role !== 'admin');
 
   const lockedTerritory = useMemo(() => {
@@ -651,7 +662,6 @@ export default function App() {
     return selectedTerritory;
   }, [currentUser, isTerritoryLocked, lockedTerritory, selectedTerritory]);
 
-  // Синхронізація обраної території при вході або зміні користувача
   useEffect(() => {
     if (!currentUser) {
       setIsAdmin(false);
@@ -880,7 +890,8 @@ export default function App() {
       setAuthError('Вкажіть ПІБ/посаду та PIN-код (мінімум 4 символи).');
       return;
     }
-    const territoryValue = newUserRole === 'admin' ? 'Усі' : newUserTerritory || territories[0]?.id || 'Цех №1';
+    const territoryValue =
+      newUserRole === 'admin' ? 'Усі' : newUserTerritory || territories[0]?.id || 'Цех №1';
     const createdUser = {
       id: `u-${Date.now().toString().slice(-5)}`,
       name: trimmedName,
@@ -895,7 +906,9 @@ export default function App() {
     setNewUserPin('');
     setNewUserRole('requester');
     setAuthError('');
-    setAuthNotice(`Користувача «${createdUser.name}» додано (${territoryValue}, PIN: ${createdUser.pin}).`);
+    setAuthNotice(
+      `Користувача «${createdUser.name}» додано (${territoryValue}, PIN: ${createdUser.pin}).`
+    );
     pushLog(`Додав користувача ${createdUser.name} (${territoryValue})`);
     setIsAddUserOpen(false);
   };
@@ -1185,6 +1198,7 @@ export default function App() {
       a.download = `mavp-backup-${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
       URL.revokeObjectURL(url);
+      pushLog('Експортував резервну копію JSON');
     } catch {
       setImportError('Не вдалося експортувати дані.');
     }
@@ -1364,7 +1378,7 @@ export default function App() {
             </button>
           </div>
 
-          {/* Глобальний перемикач території (заблокований для не-адмінів) */}
+          {/* Глобальний перемикач території */}
           <div className="bg-slate-50 p-3 rounded-xl border border-slate-200/80 space-y-1.5">
             <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
               <MapPin className="w-3.5 h-3.5 text-indigo-600" /> {t('territory')}
@@ -1451,6 +1465,10 @@ export default function App() {
             </div>
           </div>
 
+          <p className="text-[10px] text-emerald-700 bg-emerald-50 border border-emerald-200/70 rounded-lg px-2.5 py-1 font-medium">
+            {t('autosaveActive')}
+          </p>
+
           {currentUser.role === 'admin' && (
             <>
               <button
@@ -1497,7 +1515,12 @@ export default function App() {
                 </button>
                 <label className="inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer">
                   <Upload className="w-3.5 h-3.5" /> {t('importJson')}
-                  <input type="file" accept="application/json" onChange={handleImportJson} className="hidden" />
+                  <input
+                    type="file"
+                    accept="application/json"
+                    onChange={handleImportJson}
+                    className="hidden"
+                  />
                 </label>
               </div>
             </>
@@ -1701,7 +1724,10 @@ export default function App() {
                 </div>
                 <div className="divide-y divide-slate-100 max-h-56 overflow-y-auto">
                   {activityLog.slice(0, 12).map((entry) => (
-                    <div key={entry.id} className="px-4 py-2.5 text-xs flex items-center justify-between gap-3">
+                    <div
+                      key={entry.id}
+                      className="px-4 py-2.5 text-xs flex items-center justify-between gap-3"
+                    >
                       <span className="text-slate-700">
                         <b>{entry.actor}</b>: {entry.text}
                       </span>
