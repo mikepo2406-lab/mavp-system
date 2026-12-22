@@ -1760,31 +1760,33 @@ export default function App() {
               </div>
             </div>
 
-            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-              <div className="p-4 border-b border-slate-100 flex items-center justify-between">
-                <h3 className="font-bold text-slate-900">Журнал змін (автозбереження у браузері)</h3>
-                <span className="text-xs text-slate-400">{activityLog.length} записів</span>
+            {isAdminActive && (
+              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                <div className="p-4 border-b border-slate-100 flex items-center justify-between">
+                  <h3 className="font-bold text-slate-900">Журнал змін (автозбереження у браузері)</h3>
+                  <span className="text-xs text-slate-400">{activityLog.length} записів</span>
+                </div>
+                <div className="divide-y divide-slate-100 max-h-60 overflow-y-auto">
+                  {activityLog.length === 0 ? (
+                    <p className="p-5 text-xs text-slate-500 text-center">
+                      Поки що змін не зафіксовано. Дані автоматично зберігаються у браузері.
+                    </p>
+                  ) : (
+                    activityLog.map((entry) => (
+                      <div
+                        key={entry.id}
+                        className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs"
+                      >
+                        <span className="text-slate-700">
+                          <b className="font-semibold text-slate-900">{entry.actor}</b> — {entry.action}
+                        </span>
+                        <span className="text-slate-400 shrink-0 font-mono">{entry.time}</span>
+                      </div>
+                    ))
+                  )}
+                </div>
               </div>
-              <div className="divide-y divide-slate-100 max-h-60 overflow-y-auto">
-                {activityLog.length === 0 ? (
-                  <p className="p-5 text-xs text-slate-500 text-center">
-                    Поки що змін не зафіксовано. Дані автоматично зберігаються у браузері.
-                  </p>
-                ) : (
-                  activityLog.map((entry) => (
-                    <div
-                      key={entry.id}
-                      className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs"
-                    >
-                      <span className="text-slate-700">
-                        <b className="font-semibold text-slate-900">{entry.actor}</b> — {entry.action}
-                      </span>
-                      <span className="text-slate-400 shrink-0 font-mono">{entry.time}</span>
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
+            )}
           </div>
         )}
 
