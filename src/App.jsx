@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   LayoutDashboard,
   MapPin,
@@ -26,11 +26,127 @@ import {
   UserPlus,
   PackageCheck,
   ArrowRightLeft,
+  Globe,
   Download,
   Upload,
+  History,
 } from 'lucide-react';
 
-const STORAGE_KEY = 'mavp_system_state_v1';
+const STORAGE_KEY = 'mavp_system_state_v2';
+
+// Словник перекладів інтерфейсу (UK / EN)
+const TRANSLATIONS = {
+  uk: {
+    appName: 'M&AVP',
+    appSubtitle: 'Електро • КВПіА • ТОіР',
+    requiredLogin: 'Вхід у обліковий запис обов’язковий',
+    selectAccount: 'Оберіть обліковий запис',
+    pinLabel: 'PIN-код доступу *',
+    pinPlaceholder: 'Введіть PIN-код',
+    loginBtn: 'Увійти в систему',
+    loginShort: 'Увійти',
+    logoutTitle: 'Вийти',
+    changeUser: 'Змінити',
+    territory: 'Територія',
+    allTerritories: 'Усі території',
+    allTerritoriesFull: 'Усі території підприємства',
+    adminModeOn: 'Режим Адміна: УВІМК',
+    adminModeOff: 'Режим Адміна: ВИМК',
+    addUserBtn: 'Додати користувача',
+    newTicketBtn: 'Нова заявка',
+    createTicketBtn: 'Створити заявку',
+    dashboard: 'Дашборд',
+    territories: 'Території',
+    equipment: 'Обладнання',
+    reserve: 'Резерв',
+    tickets: 'Заявки',
+    knowledge: 'База знань',
+    overview: 'Огляд стану',
+    changeTerritory: 'Змінити територію',
+    openTickets: 'Відкриті заявки',
+    critical: 'Критичні',
+    electro: 'Електрочастина',
+    kvp: 'КВПіА',
+    recentTickets: 'Останні заявки',
+    allTickets: 'Усі заявки',
+    noTickets: 'За обраною територією заявок немає.',
+    inWork: 'В роботі',
+    needsAttention: 'Потребує уваги',
+    statusNew: 'Нова',
+    statusInWork: 'В роботі',
+    statusDone: 'Виконано',
+    prioHigh: 'Високий',
+    prioMedium: 'Середній',
+    prioLow: 'Низький',
+    approve: 'Підтвердити',
+    save: 'Зберегти',
+    cancel: 'Скасувати',
+    close: 'Закрити',
+    exportJson: 'Експорт JSON',
+    importJson: 'Імпорт JSON',
+    activityLog: 'Журнал дій',
+    lockedTerritoryHint: 'Закріплено за вашим профілем',
+    addTerritoryBtn: 'Додати територію',
+    addEquipmentBtn: 'Додати обладнання',
+    addReserveBtn: 'Додати в резерв',
+    addArticleBtn: 'Додати статтю',
+  },
+  en: {
+    appName: 'M&AVP',
+    appSubtitle: 'Electrical • I&C • Maintenance',
+    requiredLogin: 'Sign in is required',
+    selectAccount: 'Select account',
+    pinLabel: 'Access PIN *',
+    pinPlaceholder: 'Enter PIN',
+    loginBtn: 'Sign in',
+    loginShort: 'Sign in',
+    logoutTitle: 'Sign out',
+    changeUser: 'Switch',
+    territory: 'Territory',
+    allTerritories: 'All territories',
+    allTerritoriesFull: 'All plant territories',
+    adminModeOn: 'Admin Mode: ON',
+    adminModeOff: 'Admin Mode: OFF',
+    addUserBtn: 'Add user',
+    newTicketBtn: 'New ticket',
+    createTicketBtn: 'Create ticket',
+    dashboard: 'Dashboard',
+    territories: 'Territories',
+    equipment: 'Equipment',
+    reserve: 'Reserve',
+    tickets: 'Tickets',
+    knowledge: 'Knowledge Base',
+    overview: 'System Overview',
+    changeTerritory: 'Change territory',
+    openTickets: 'Open tickets',
+    critical: 'Critical',
+    electro: 'Electrical',
+    kvp: 'I&C',
+    recentTickets: 'Recent tickets',
+    allTickets: 'All tickets',
+    noTickets: 'No tickets for the selected territory.',
+    inWork: 'Operational',
+    needsAttention: 'Needs attention',
+    statusNew: 'New',
+    statusInWork: 'In progress',
+    statusDone: 'Completed',
+    prioHigh: 'High',
+    prioMedium: 'Medium',
+    prioLow: 'Low',
+    approve: 'Approve',
+    save: 'Save',
+    cancel: 'Cancel',
+    close: 'Close',
+    exportJson: 'Export JSON',
+    importJson: 'Import JSON',
+    activityLog: 'Activity log',
+    lockedTerritoryHint: 'Locked to your profile',
+    addTerritoryBtn: 'Add territory',
+    addEquipmentBtn: 'Add equipment',
+    addReserveBtn: 'Add to reserve',
+    addArticleBtn: 'Add article',
+  },
+};
 
 // Початковий довідник територій
 const INITIAL_TERRITORIES = [
@@ -224,24 +340,28 @@ const KNOWLEDGE_BASE = [
     title: 'Коди помилок Danfoss VLT FC 302',
     category: 'Електрочастина',
     desc: 'Основні аварії (Alarm 14, 16, 29, 34) та порядок їх діагностики.',
+    content: 'Alarm 29 — перегрів радіатора: перевірити вентилятори, пил на ребрах, температуру в щиті.',
   },
   {
     id: 'kb-2',
     title: 'Калібрування датчиків 4–20 мА',
     category: 'КВПіА',
     desc: 'Покрокова інструкція перевірки струмової петлі калібратором.',
+    content: 'Підключити міліамперметр у розрив петлі 24 В DC, звірити 0% (4 мА) та 100% (20 мА).',
   },
   {
     id: 'kb-3',
     title: 'Таблиця регістрів Modbus RTU (Котельня)',
     category: 'КВПіА',
     desc: 'Адреси параметрів тиску, температури та аварійних бітів ПЛК S7-1200.',
+    content: 'Baud: 9600, 8N1. Holding registers 40001–40020 — тиск та температура.',
   },
   {
     id: 'kb-4',
     title: 'Однолінійна схема РУ-10кВ та АВР',
     category: 'Електрочастина',
     desc: 'Актуальна редакція схеми електропостачання та уставок захисту.',
+    content: 'Перед оперативними перемиканнями перевірити блокування роз’єднувачів та заземлення.',
   },
 ];
 
@@ -252,7 +372,6 @@ const INITIAL_RESERVE_EQUIPMENT = [
     name: 'Датчик тиску пари PT-101 (резерв)',
     invNumber: 'РЗ-КВП-01',
     type: 'КВПіА',
-    category: 'Давачі',
     location: 'Котельня',
     model: 'Siemens SITRANS P200 (0–16 бар)',
     quantity: 2,
@@ -264,7 +383,6 @@ const INITIAL_RESERVE_EQUIPMENT = [
     name: 'Вентилятор охолодження частотника',
     invNumber: 'РЗ-ЕЛ-04',
     type: 'Електрочастина',
-    category: 'Інше',
     location: 'Цех №1',
     model: 'Danfoss 130B2905 (24V DC)',
     quantity: 3,
@@ -276,7 +394,6 @@ const INITIAL_RESERVE_EQUIPMENT = [
     name: 'Модуль дискретних входів DI14',
     invNumber: 'РЗ-КВП-09',
     type: 'КВПіА',
-    category: 'Модулі',
     location: 'Котельня',
     model: 'Siemens SIMATIC S7-1200',
     quantity: 1,
@@ -285,15 +402,7 @@ const INITIAL_RESERVE_EQUIPMENT = [
   },
 ];
 
-const INITIAL_RESERVE_CATEGORIES = [
-  'Контролери',
-  'Модулі',
-  'Давачі',
-  'Автоматика / Приводи',
-  'Інше',
-];
-
-// Демо-акаунти для авторизації
+// Демо-акаунти для авторизації (із жорсткою прив'язкою до території для не-адмінів)
 const DEMO_USERS = [
   {
     id: 'u-admin',
@@ -316,7 +425,7 @@ const DEMO_USERS = [
     name: 'Петренко В. (Електромонтер)',
     role: 'electrician',
     roleLabel: 'Електромонтер (заявки, база знань, резерв)',
-    territory: 'Цех №1',
+    territory: 'Насосна станція',
     pin: '3333',
   },
   {
@@ -324,44 +433,31 @@ const DEMO_USERS = [
     name: 'Сидоренко М. (Оператор зміни)',
     role: 'requester',
     roleLabel: 'Заявник (подача заявок)',
-    territory: 'Складський комплекс',
+    territory: 'Цех №1',
     pin: '0000',
   },
 ];
 
-const getRoleLabel = (role) => {
+const getRoleLabel = (role, lang = 'uk') => {
+  if (lang === 'en') {
+    if (role === 'admin') return 'Administrator / Approver';
+    if (role === 'engineer') return 'I&C Engineer (tickets, KB, reserve)';
+    if (role === 'electrician') return 'Electrician (tickets, KB, reserve)';
+    return 'Requester (ticket submission)';
+  }
   if (role === 'admin') return 'Адміністратор / Підтверджувач';
   if (role === 'engineer') return 'Інженер (заявки, база знань, резерв)';
   if (role === 'electrician') return 'Електромонтер (заявки, база знань, резерв)';
   return 'Заявник (подача заявок)';
 };
 
-const isReactElementLike = (value) =>
-  Boolean(
-    value &&
-      typeof value === 'object' &&
-      ('$$typeof' in value || '_owner' in value || '_store' in value)
-  );
-
-const sanitizeArray = (value, fallback = []) => {
-  if (!Array.isArray(value)) return fallback;
-  return value.filter((item) => item !== null && item !== undefined && !isReactElementLike(item));
-};
-
-const sanitizeLogEntries = (value) =>
-  sanitizeArray(value, []).map((entry, idx) => ({
-    id: typeof entry?.id === 'string' ? entry.id : `log-${idx}`,
-    time: typeof entry?.time === 'string' ? entry.time : '',
-    actor: typeof entry?.actor === 'string' ? entry.actor : 'Система',
-    action: typeof entry?.action === 'string' ? entry.action : '',
-  }));
+const normalizeTerritory = (value) => (value || '').trim().toLowerCase();
 
 const loadSavedState = () => {
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' && !isReactElementLike(parsed) ? parsed : null;
+    return JSON.parse(raw);
   } catch {
     return null;
   }
@@ -369,84 +465,97 @@ const loadSavedState = () => {
 
 export default function App() {
   const saved = useMemo(() => loadSavedState(), []);
-  const importInputRef = useRef(null);
+
+  const [lang, setLang] = useState(saved?.lang === 'en' ? 'en' : 'uk');
+  const t = (key) => TRANSLATIONS[lang]?.[key] || TRANSLATIONS.uk[key] || key;
 
   const [activeTab, setActiveTab] = useState('dashboard');
   const [currentUser, setCurrentUser] = useState(null);
   const [users, setUsers] = useState(() => {
-    const clean = sanitizeArray(saved?.users, []);
-    return clean.length ? clean : DEMO_USERS;
+    if (!Array.isArray(saved?.users) || saved.users.length === 0) return DEMO_USERS;
+    // Міграція старих записів: не-адмінам повертаємо прив'язку до території
+    return saved.users.map((u) => {
+      if (u.role === 'admin') return { ...u, territory: 'Усі' };
+      const demoMatch = DEMO_USERS.find((d) => d.id === u.id);
+      const terr =
+        u.territory && u.territory !== 'Усі'
+          ? u.territory
+          : demoMatch?.territory || 'Цех №1';
+      return { ...u, territory: terr };
+    });
   });
+
   const [isAdmin, setIsAdmin] = useState(false);
   const [selectedTerritory, setSelectedTerritory] = useState('Усі');
-  const [territories, setTerritories] = useState(() => {
-    const clean = sanitizeArray(saved?.territories, []);
-    return clean.length ? clean : INITIAL_TERRITORIES;
-  });
-  const [equipmentList, setEquipmentList] = useState(() => {
-    const clean = sanitizeArray(saved?.equipmentList, []);
-    return clean.length ? clean : INITIAL_EQUIPMENT;
-  });
-  const [reserveCategories, setReserveCategories] = useState(() => {
-    const clean = sanitizeArray(saved?.reserveCategories, []).filter(
-      (cat) => typeof cat === 'string' && cat.trim().length > 0
-    );
-    return clean.length ? clean : INITIAL_RESERVE_CATEGORIES;
-  });
-  const [selectedReserveCategory, setSelectedReserveCategory] = useState('Усі');
-  const [isReserveCategoryModalOpen, setIsReserveCategoryModalOpen] = useState(false);
-  const [newReserveCategoryName, setNewReserveCategoryName] = useState('');
-  const [reserveList, setReserveList] = useState(() =>
-    sanitizeArray(saved?.reserveList, INITIAL_RESERVE_EQUIPMENT)
+  const [territories, setTerritories] = useState(
+    Array.isArray(saved?.territories) && saved.territories.length > 0
+      ? saved.territories
+      : INITIAL_TERRITORIES
   );
-  const [tickets, setTickets] = useState(() => sanitizeArray(saved?.tickets, INITIAL_TICKETS));
-  const [activityLog, setActivityLog] = useState(() => sanitizeLogEntries(saved?.activityLog));
+  const [equipmentList, setEquipmentList] = useState(
+    Array.isArray(saved?.equipmentList) ? saved.equipmentList : INITIAL_EQUIPMENT
+  );
+  const [reserveList, setReserveList] = useState(
+    Array.isArray(saved?.reserveList) ? saved.reserveList : INITIAL_RESERVE_EQUIPMENT
+  );
+  const [tickets, setTickets] = useState(
+    Array.isArray(saved?.tickets) ? saved.tickets : INITIAL_TICKETS
+  );
+  const [knowledgeBase, setKnowledgeBase] = useState(
+    Array.isArray(saved?.knowledgeBase) ? saved.knowledgeBase : KNOWLEDGE_BASE
+  );
+  const [activityLog, setActivityLog] = useState(
+    Array.isArray(saved?.activityLog) ? saved.activityLog : []
+  );
 
-  // Автозбереження даних у localStorage
+  // Автозбереження в localStorage
   useEffect(() => {
     try {
-      const payload = {
-        users,
-        territories,
-        equipmentList,
-        reserveCategories,
-        reserveList,
-        tickets,
-        activityLog,
-      };
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({
+          lang,
+          users,
+          territories,
+          equipmentList,
+          reserveList,
+          tickets,
+          knowledgeBase,
+          activityLog,
+        })
+      );
     } catch {
-      // Ігноруємо помилки квоти
+      // Ігноруємо помилки квоти сховища
     }
-  }, [
-    users,
-    territories,
-    equipmentList,
-    reserveCategories,
-    reserveList,
-    tickets,
-    activityLog,
-  ]);
+  }, [lang, users, territories, equipmentList, reserveList, tickets, knowledgeBase, activityLog]);
+
+  const pushLog = (text, actorName) => {
+    const entry = {
+      id: `log-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      time: new Date().toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' }),
+      date: new Date().toLocaleDateString('uk-UA'),
+      actor: actorName || currentUser?.name || 'Система',
+      text,
+    };
+    setActivityLog((prev) => [entry, ...prev].slice(0, 50));
+  };
 
   // Фільтри Реєстру обладнання
   const [searchQuery, setSearchQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState('Усі');
   const [selectedEquipment, setSelectedEquipment] = useState(null);
 
-  // Фільтри та пошук у Журналі заявок
-  const [ticketStatusFilter, setTicketStatusFilter] = useState('Усі');
-  const [ticketSearchQuery, setTicketSearchQuery] = useState('');
-
   // Модальне вікно нової заявки
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [ticketFormError, setTicketFormError] = useState('');
   const [newTicket, setNewTicket] = useState({
-    equipmentId: '',
+    equipmentId: INITIAL_EQUIPMENT[0].id,
     equipmentName: '',
     location: INITIAL_TERRITORIES[0].id,
     type: 'Електрочастина',
     description: '',
     priority: 'Середній',
+    assignee: 'Іванов О.',
   });
 
   // Модальне вікно нової території (Адмін)
@@ -472,43 +581,26 @@ export default function App() {
   const [authNotice, setAuthNotice] = useState('');
 
   // База знань
-  const [knowledgeBase, setKnowledgeBase] = useState(() => {
-    const clean = sanitizeArray(saved?.knowledgeBase, []);
-    return clean.length ? clean : KNOWLEDGE_BASE;
-  });
-  useEffect(() => {
-    try {
-      const existing = loadSavedState() || {};
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...existing, knowledgeBase }));
-    } catch {
-      // ignore
-    }
-  }, [knowledgeBase]);
-
   const [selectedKnowledge, setSelectedKnowledge] = useState(null);
   const [isKnowledgeModalOpen, setIsKnowledgeModalOpen] = useState(false);
-  const [editingKnowledgeId, setEditingKnowledgeId] = useState(null);
-  const [knowledgeError, setKnowledgeError] = useState('');
   const [newKnowledge, setNewKnowledge] = useState({
     title: '',
     category: 'Електрочастина',
     desc: '',
     content: '',
-    pdfName: '',
-    pdfDataUrl: '',
   });
 
   // Керування користувачами (тільки під адміном)
   const [isAddUserOpen, setIsAddUserOpen] = useState(false);
   const [newUserName, setNewUserName] = useState('');
   const [newUserRole, setNewUserRole] = useState('requester');
-  const [newUserTerritory, setNewUserTerritory] = useState('Усі');
+  const [newUserTerritory, setNewUserTerritory] = useState(INITIAL_TERRITORIES[0].id);
   const [newUserPin, setNewUserPin] = useState('');
 
   const [editingUserId, setEditingUserId] = useState(null);
   const [editUserName, setEditUserName] = useState('');
   const [editUserRole, setEditUserRole] = useState('requester');
-  const [editUserTerritory, setEditUserTerritory] = useState('Усі');
+  const [editUserTerritory, setEditUserTerritory] = useState(INITIAL_TERRITORIES[0].id);
   const [editUserPin, setEditUserPin] = useState('');
 
   // Резерв
@@ -517,7 +609,6 @@ export default function App() {
     name: '',
     invNumber: '',
     type: 'Електрочастина',
-    category: INITIAL_RESERVE_CATEGORIES[0],
     location: INITIAL_TERRITORIES[0].id,
     model: '',
     quantity: 1,
@@ -526,299 +617,41 @@ export default function App() {
   });
 
   const [territoryError, setTerritoryError] = useState('');
-
-  // Модальне вікно опису виконаних робіт при закритті заявки
-  const [completingTicket, setCompletingTicket] = useState(null);
-  const [completionReport, setCompletionReport] = useState('');
-  const [usedReserveId, setUsedReserveId] = useState('');
-  const [usedReserveQty, setUsedReserveQty] = useState(1);
+  const [importError, setImportError] = useState('');
 
   const isAdminActive = Boolean(isAdmin && currentUser?.role === 'admin');
+  const canViewEquipment = Boolean(currentUser);
   const canViewReserve = Boolean(
     currentUser && ['admin', 'engineer', 'electrician'].includes(currentUser.role)
   );
   const canViewKnowledge = Boolean(
     currentUser && ['admin', 'engineer', 'electrician'].includes(currentUser.role)
   );
-  const canViewEquipment = Boolean(
-    currentUser && ['admin', 'engineer', 'electrician'].includes(currentUser.role)
-  );
   const canManageReserve = isAdminActive;
   const canApproveTickets = Boolean(currentUser && (currentUser.role === 'admin' || isAdmin));
-  const canApproveTicket = (tk) =>
-    Boolean(currentUser && (canApproveTickets || (tk?.author && tk.author === currentUser.name)));
-  const canTakeTickets = Boolean(
-    currentUser && ['admin', 'engineer', 'electrician'].includes(currentUser.role)
-  );
 
-  // Ефективна територія резерву
-  const effectiveReserveTerritory = useMemo(() => {
-    const userTerritory = currentUser?.territory;
-    if (userTerritory && userTerritory !== 'Усі') {
-      return userTerritory;
-    }
+  // Жорстке блокування території для всіх не-адмінів
+  const isTerritoryLocked = Boolean(currentUser && currentUser.role !== 'admin');
+
+  const lockedTerritory = useMemo(() => {
+    if (!currentUser || currentUser.role === 'admin') return 'Усі';
+    const rawTerr =
+      currentUser.territory && currentUser.territory !== 'Усі'
+        ? currentUser.territory
+        : DEMO_USERS.find((d) => d.id === currentUser.id)?.territory || 'Цех №1';
+    const matched = territories.find(
+      (tr) => normalizeTerritory(tr.id) === normalizeTerritory(rawTerr)
+    );
+    return matched ? matched.id : rawTerr;
+  }, [currentUser, territories]);
+
+  const activeTerritory = useMemo(() => {
+    if (!currentUser) return 'Усі';
+    if (isTerritoryLocked) return lockedTerritory;
     return selectedTerritory;
-  }, [currentUser, selectedTerritory]);
+  }, [currentUser, isTerritoryLocked, lockedTerritory, selectedTerritory]);
 
-  const pushLog = (action, actorOverride = null) => {
-    const actor = actorOverride || currentUser?.name || 'Система';
-    const time = new Date().toLocaleTimeString('uk-UA', {
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-    });
-    setActivityLog((prev) => [
-      {
-        id: `log-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        time,
-        actor,
-        action,
-      },
-      ...prev.slice(0, 29),
-    ]);
-  };
-
-  const handleExportJson = () => {
-    if (!isAdminActive) return;
-    const backup = {
-      exportedAt: new Date().toISOString(),
-      users,
-      territories,
-      equipmentList,
-      reserveCategories,
-      reserveList,
-      tickets,
-      knowledgeBase,
-      activityLog,
-    };
-    const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `mavp-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    pushLog('Експортував резервну копію JSON');
-  };
-
-  const handleImportJson = (e) => {
-    if (!isAdminActive) return;
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    const reader = new FileReader();
-    reader.onload = () => {
-      try {
-        const backup = JSON.parse(typeof reader.result === 'string' ? reader.result : '{}');
-        if (Array.isArray(backup.users) && backup.users.length) {
-          setUsers(sanitizeArray(backup.users, users));
-        }
-        if (Array.isArray(backup.territories) && backup.territories.length) {
-          setTerritories(sanitizeArray(backup.territories, territories));
-        }
-        if (Array.isArray(backup.equipmentList) && backup.equipmentList.length) {
-          setEquipmentList(sanitizeArray(backup.equipmentList, equipmentList));
-        }
-        if (Array.isArray(backup.reserveCategories) && backup.reserveCategories.length) {
-          const cleanCats = sanitizeArray(backup.reserveCategories, []).filter(
-            (cat) => typeof cat === 'string' && cat.trim().length > 0
-          );
-          if (cleanCats.length) setReserveCategories(cleanCats);
-        }
-        if (Array.isArray(backup.reserveList)) {
-          setReserveList(sanitizeArray(backup.reserveList, []));
-        }
-        if (Array.isArray(backup.tickets)) {
-          setTickets(sanitizeArray(backup.tickets, []));
-        }
-        if (Array.isArray(backup.knowledgeBase) && backup.knowledgeBase.length) {
-          setKnowledgeBase(sanitizeArray(backup.knowledgeBase, knowledgeBase));
-        }
-        if (Array.isArray(backup.activityLog)) {
-          setActivityLog(sanitizeLogEntries(backup.activityLog));
-        }
-
-        pushLog('Імпортував резервну копію JSON');
-      } catch {
-        pushLog('Помилка імпорту JSON-файлу');
-      } finally {
-        e.target.value = '';
-      }
-    };
-    reader.readAsText(file);
-  };
-
-  const handleKnowledgePdfChange = (e) => {
-    if (!isAdminActive) return;
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    const isPdf =
-      file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
-    if (!isPdf) {
-      setKnowledgeError('Оберіть файл у форматі PDF.');
-      e.target.value = '';
-      return;
-    }
-    if (file.size > 10 * 1024 * 1024) {
-      setKnowledgeError('Розмір PDF-файлу не повинен перевищувати 10 МБ.');
-      e.target.value = '';
-      return;
-    }
-
-    const reader = new FileReader();
-    reader.onload = () => {
-      setKnowledgeError('');
-      setNewKnowledge((prev) => ({
-        ...prev,
-        pdfName: file.name,
-        pdfDataUrl: typeof reader.result === 'string' ? reader.result : '',
-      }));
-    };
-    reader.onerror = () => {
-      setKnowledgeError('Не вдалося прочитати PDF-файл.');
-    };
-    reader.readAsDataURL(file);
-  };
-
-  const handleSaveKnowledge = (e) => {
-    e.preventDefault();
-    if (!isAdminActive || !newKnowledge.title.trim()) return;
-
-    const payload = {
-      title: newKnowledge.title.trim(),
-      category: newKnowledge.category,
-      desc: newKnowledge.desc.trim() || 'Інструкція / технічна довідка.',
-      content: newKnowledge.content.trim(),
-      pdfName: newKnowledge.pdfName || '',
-      pdfDataUrl: newKnowledge.pdfDataUrl || '',
-    };
-
-    if (editingKnowledgeId) {
-      setKnowledgeBase((prev) =>
-        prev.map((item) =>
-          item.id === editingKnowledgeId ? { ...item, ...payload } : item
-        )
-      );
-      pushLog(`Оновив статтю бази знань «${payload.title}»`);
-    } else {
-      const created = {
-        id: `kb-${Date.now().toString().slice(-4)}`,
-        ...payload,
-      };
-      setKnowledgeBase((prev) => [created, ...prev]);
-      pushLog(`Додав статтю бази знань «${payload.title}»`);
-    }
-
-    setEditingKnowledgeId(null);
-    setNewKnowledge({
-      title: '',
-      category: 'Електрочастина',
-      desc: '',
-      content: '',
-      pdfName: '',
-      pdfDataUrl: '',
-    });
-    setKnowledgeError('');
-    setIsKnowledgeModalOpen(false);
-  };
-
-  const handleCreateReserveCategory = (e) => {
-    e.preventDefault();
-    if (!isAdminActive) return;
-    const trimmed = newReserveCategoryName.trim();
-    if (!trimmed) return;
-    if (!reserveCategories.includes(trimmed)) {
-      setReserveCategories((prev) => [...prev, trimmed]);
-    }
-    setSelectedReserveCategory(trimmed);
-    setNewReserveItem((prev) => ({ ...prev, category: trimmed }));
-    setNewReserveCategoryName('');
-    setIsReserveCategoryModalOpen(false);
-  };
-
-  const handleCreateReserveItem = (e) => {
-    e.preventDefault();
-    if (!isAdminActive || !newReserveItem.name.trim()) return;
-    const qty = Math.max(1, Number(newReserveItem.quantity) || 1);
-    const category =
-      newReserveItem.category ||
-      (selectedReserveCategory !== 'Усі'
-        ? selectedReserveCategory
-        : reserveCategories[0] || 'Інше');
-    const created = {
-      id: `res-${Date.now().toString().slice(-4)}`,
-      name: newReserveItem.name.trim(),
-      invNumber:
-        newReserveItem.invNumber.trim() ||
-        `РЗ-${newReserveItem.type === 'КВПіА' ? 'КВП' : 'ЕЛ'}-${Math.floor(10 + Math.random() * 89)}`,
-      type: newReserveItem.type,
-      category,
-      location: newReserveItem.location || territories[0]?.id || '',
-      model: newReserveItem.model.trim() || 'Модель не вказана',
-      quantity: qty,
-      condition: newReserveItem.condition,
-      notes: newReserveItem.notes.trim() || 'Резервна одиниця на складі.',
-    };
-    setReserveList((prev) => [created, ...prev]);
-    pushLog(`Додав у резерв «${created.name}» (${qty} шт., ${category})`);
-    setNewReserveItem({
-      name: '',
-      invNumber: '',
-      type: 'Електрочастина',
-      category: reserveCategories[0] || 'Інше',
-      location: territories[0]?.id || '',
-      model: '',
-      quantity: 1,
-      condition: 'Новий',
-      notes: '',
-    });
-    setIsReserveModalOpen(false);
-  };
-
-  const handleAdjustReserveQty = (itemId, delta) => {
-    if (!isAdminActive) return;
-    setReserveList((prev) =>
-      prev
-        .map((item) =>
-          item.id === itemId ? { ...item, quantity: Math.max(0, item.quantity + delta) } : item
-        )
-        .filter((item) => item.quantity > 0)
-    );
-  };
-
-  const handleIssueReserveToEquipment = (itemId) => {
-    if (!isAdminActive) return;
-    const item = reserveList.find((r) => r.id === itemId);
-    if (!item || item.quantity <= 0) return;
-    const promotedEquipment = {
-      id: `eq-${Date.now().toString().slice(-4)}`,
-      name: item.name.replace(/\s*\(резерв\)\s*$/i, ''),
-      invNumber: item.invNumber,
-      type: item.type,
-      location: item.location,
-      model: item.model,
-      status: 'В роботі',
-      params: [
-        { label: 'Стан при видачі', value: item.condition },
-        { label: 'Джерело', value: 'База резерву' },
-      ],
-      history: [
-        {
-          date: new Date().toLocaleDateString('uk-UA'),
-          desc: `Видано з бази резервного обладнання (${item.notes || 'без приміток'})`,
-          tech: currentUser?.name || 'Адмін',
-        },
-      ],
-    };
-    setEquipmentList((prev) => [promotedEquipment, ...prev]);
-    setReserveList((prev) =>
-      prev
-        .map((r) => (r.id === itemId ? { ...r, quantity: r.quantity - 1 } : r))
-        .filter((r) => r.quantity > 0)
-    );
-  };
-
+  // Синхронізація обраної території при вході або зміні користувача
   useEffect(() => {
     if (!currentUser) {
       setIsAdmin(false);
@@ -827,6 +660,7 @@ export default function App() {
     }
     if (currentUser.role !== 'admin') {
       setIsAdmin(false);
+      setSelectedTerritory(lockedTerritory);
     }
     if (activeTab === 'reserve' && !canViewReserve) {
       setActiveTab('dashboard');
@@ -834,59 +668,35 @@ export default function App() {
     if (activeTab === 'knowledge' && !canViewKnowledge) {
       setActiveTab('dashboard');
     }
-    if (activeTab === 'equipment' && !canViewEquipment) {
-      setActiveTab('dashboard');
-    }
-  }, [currentUser, activeTab, canViewReserve, canViewKnowledge, canViewEquipment]);
+  }, [currentUser, lockedTerritory, activeTab, canViewReserve, canViewKnowledge]);
+
+  const visibleTerritories = useMemo(() => {
+    if (!isTerritoryLocked) return territories;
+    return territories.filter(
+      (tr) => normalizeTerritory(tr.id) === normalizeTerritory(lockedTerritory)
+    );
+  }, [territories, isTerritoryLocked, lockedTerritory]);
 
   const visibleEquipment = useMemo(() => {
-    if (selectedTerritory === 'Усі') return equipmentList;
-    return equipmentList.filter((eq) => eq.location === selectedTerritory);
-  }, [equipmentList, selectedTerritory]);
+    if (activeTerritory === 'Усі') return equipmentList;
+    return equipmentList.filter(
+      (eq) => normalizeTerritory(eq.location) === normalizeTerritory(activeTerritory)
+    );
+  }, [equipmentList, activeTerritory]);
 
   const visibleTickets = useMemo(() => {
-    const cleanTickets = sanitizeArray(tickets, []);
-    const byTerritory =
-      selectedTerritory === 'Усі'
-        ? cleanTickets
-        : cleanTickets.filter(
-            (tk) =>
-              String(tk?.location || '').trim().toLowerCase() ===
-              String(selectedTerritory).trim().toLowerCase()
-          );
-
-    const byStatus = byTerritory.filter((tk) => {
-      if (ticketStatusFilter === 'Усі') return true;
-      if (ticketStatusFilter === 'Мої') {
-        return (
-          tk.author === currentUser?.name ||
-          tk.takenBy === currentUser?.name ||
-          tk.assignee === currentUser?.name
-        );
-      }
-      return tk.status === ticketStatusFilter;
-    });
-
-    const q = ticketSearchQuery.trim().toLowerCase();
-    if (!q) return byStatus;
-    return byStatus.filter(
-      (tk) =>
-        String(tk.id || '').toLowerCase().includes(q) ||
-        String(tk.equipmentName || '').toLowerCase().includes(q) ||
-        String(tk.description || '').toLowerCase().includes(q) ||
-        String(tk.author || '').toLowerCase().includes(q)
+    if (activeTerritory === 'Усі') return tickets;
+    return tickets.filter(
+      (tk) => normalizeTerritory(tk.location) === normalizeTerritory(activeTerritory)
     );
-  }, [tickets, selectedTerritory, ticketStatusFilter, ticketSearchQuery, currentUser]);
+  }, [tickets, activeTerritory]);
 
   const visibleReserve = useMemo(() => {
-    if (!canViewReserve) return [];
-    const byTerritory =
-      effectiveReserveTerritory === 'Усі'
-        ? reserveList
-        : reserveList.filter((item) => item.location === effectiveReserveTerritory);
-    if (selectedReserveCategory === 'Усі') return byTerritory;
-    return byTerritory.filter((item) => (item.category || 'Інше') === selectedReserveCategory);
-  }, [canViewReserve, reserveList, effectiveReserveTerritory, selectedReserveCategory]);
+    if (activeTerritory === 'Усі') return reserveList;
+    return reserveList.filter(
+      (item) => normalizeTerritory(item.location) === normalizeTerritory(activeTerritory)
+    );
+  }, [reserveList, activeTerritory]);
 
   const filteredEquipment = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -926,174 +736,79 @@ export default function App() {
       return;
     }
     const eq = eqId ? equipmentList.find((item) => item.id === eqId) : null;
+    const parts = (currentUser.name || '').split(' ');
     setTicketFormError('');
     setNewTicket({
-      equipmentId: eq ? eq.id : '',
+      equipmentId: eq ? eq.id : visibleEquipment[0]?.id || '',
       equipmentName: eq ? eq.name : '',
-      location:
-        eq?.location || (selectedTerritory !== 'Усі' ? selectedTerritory : territories[0]?.id || ''),
+      location: isTerritoryLocked
+        ? lockedTerritory
+        : eq?.location || (activeTerritory !== 'Усі' ? activeTerritory : territories[0]?.id || ''),
       type: eq?.type || 'Електрочастина',
       description: '',
       priority: 'Середній',
+      assignee: `${parts[0] || ''} ${parts[1] || ''}`.trim() || currentUser.name,
     });
     setIsModalOpen(true);
   };
 
   const handleCreateTicket = (e) => {
     e.preventDefault();
-    if (!currentUser) {
-      setTicketFormError('Спочатку увійдіть у свій обліковий запис.');
+    if (!currentUser) return;
+    const trimmedDesc = newTicket.description.trim();
+    const matchedEq =
+      equipmentList.find((item) => item.id === newTicket.equipmentId) ||
+      equipmentList.find(
+        (item) =>
+          item.name.trim().toLowerCase() === (newTicket.equipmentName || '').trim().toLowerCase()
+      );
+    const finalEqName =
+      (newTicket.equipmentName || '').trim() || matchedEq?.name || 'Не вказано';
+    if (!trimmedDesc) {
+      setTicketFormError('Вкажіть опис несправності.');
       return;
     }
-    const trimmedEquipment = (newTicket.equipmentName || '').trim();
-    const trimmedDescription = (newTicket.description || '').trim();
-    if (!trimmedEquipment || !trimmedDescription) {
-      setTicketFormError('Вкажіть назву обладнання та опис несправності.');
-      return;
-    }
-
-    const matchedEq = equipmentList.find(
-      (item) =>
-        item.id === newTicket.equipmentId ||
-        item.name.toLowerCase() === trimmedEquipment.toLowerCase()
-    );
-    const resolvedLocation =
-      newTicket.location ||
-      matchedEq?.location ||
-      (selectedTerritory !== 'Усі' ? selectedTerritory : territories[0]?.id || 'Без території');
-
+    const targetLocation = isTerritoryLocked
+      ? lockedTerritory
+      : newTicket.location || matchedEq?.location || territories[0]?.id || 'Цех №1';
     const created = {
       id: `TK-${Date.now().toString().slice(-4)}`,
-      equipmentId: matchedEq ? matchedEq.id : '',
-      equipmentName: trimmedEquipment,
-      location: resolvedLocation,
-      type: newTicket.type || matchedEq?.type || 'Електрочастина',
-      description: trimmedDescription,
-      priority: newTicket.priority || 'Середній',
+      equipmentId: matchedEq ? matchedEq.id : newTicket.equipmentId || '',
+      equipmentName: finalEqName,
+      location: targetLocation,
+      type: matchedEq?.type || newTicket.type || 'Електрочастина',
+      description: trimmedDesc,
+      priority: newTicket.priority,
       status: 'Нова',
       approvedBy: null,
-      takenBy: null,
-      takenAt: null,
       author: currentUser.name,
-      assignee: '',
+      assignee: newTicket.assignee || currentUser.name,
       createdAt: new Date().toLocaleDateString('uk-UA'),
     };
-
     setTickets((prev) => [created, ...prev]);
-    pushLog(`Створив заявку ${created.id} (${created.equipmentName})`);
-    setTicketFormError('');
+    pushLog(`Створив заявку ${created.id} (${created.location})`, currentUser.name);
     setIsModalOpen(false);
-    if (selectedTerritory !== 'Усі' && selectedTerritory !== resolvedLocation) {
-      setSelectedTerritory('Усі');
-    }
     setActiveTab('tickets');
   };
 
-  const handleTakeTicket = (ticketId) => {
-    if (!canTakeTickets || !currentUser) return;
-    const takenAt = new Date().toLocaleString('uk-UA', {
-      day: '2-digit',
-      month: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-    setTickets((prev) =>
-      prev.map((tk) =>
-        tk.id === ticketId
-          ? {
-              ...tk,
-              status: tk.status === 'Нова' ? 'В роботі' : tk.status,
-              assignee: currentUser.name,
-              takenBy: currentUser.name,
-              takenAt,
-            }
-          : tk
-      )
-    );
-    pushLog(`Взяв у роботу заявку ${ticketId}`);
-  };
-
   const handleStatusChange = (ticketId, nextStatus) => {
-    if (!canApproveTickets && !canTakeTickets) return;
-    if (nextStatus === 'Виконано') {
-      const target = tickets.find((tk) => tk.id === ticketId);
-      if (target) {
-        setCompletingTicket(target);
-        setCompletionReport(target.resolution || '');
-      }
-      return;
-    }
+    if (!canApproveTickets) return;
     setTickets((prev) =>
       prev.map((tk) =>
         tk.id === ticketId
           ? {
               ...tk,
               status: nextStatus,
+              approvedBy: nextStatus === 'Виконано' ? currentUser?.name || 'Адмін' : tk.approvedBy,
             }
           : tk
       )
     );
-    pushLog(`Змінив статус заявки ${ticketId} на «${nextStatus}»`);
-  };
-
-  const handleConfirmCompleteTicket = (e) => {
-    e.preventDefault();
-    if (!completingTicket) return;
-    const reportText = completionReport.trim();
-    if (!reportText) return;
-    const completedAt = new Date().toLocaleString('uk-UA', {
-      day: '2-digit',
-      month: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-    const completedBy = currentUser?.name || 'Адмін';
-
-    setTickets((prev) =>
-      prev.map((tk) =>
-        tk.id === completingTicket.id
-          ? {
-              ...tk,
-              status: 'Виконано',
-              resolution: reportText,
-              completedBy,
-              completedAt,
-              approvedBy: completedBy,
-            }
-          : tk
-      )
-    );
-
-    pushLog(`Виконав заявку ${completingTicket.id}: ${reportText}`);
-    setCompletingTicket(null);
-    setCompletionReport('');
-    setUsedReserveId('');
-    setUsedReserveQty(1);
-  };
-
-  const handlePrintQrLabel = (eq) => {
-    if (!eq) return;
-    const win = window.open('', '_blank', 'width=360,height=280');
-    if (!win) return;
-    win.document.write(`<!doctype html><html lang="uk"><head><meta charset="utf-8"><title>QR ${eq.invNumber}</title>
-      <style>body{font-family:sans-serif;padding:16px;text-align:center;color:#0f172a}
-      .box{border:2px dashed #94a3b8;border-radius:12px;padding:16px}
-      .inv{font-size:18px;font-weight:800;margin:0 0 6px}
-      .name{font-size:14px;font-weight:700;margin:0 0 4px}
-      .meta{font-size:11px;color:#475569;margin:0 0 12px}
-      .code{display:inline-block;padding:10px 14px;border:2px solid #0f172a;border-radius:8px;font-family:monospace;font-size:12px;font-weight:700}
-      </style></head><body><div class="box">
-      <p class="inv">${eq.invNumber}</p>
-      <p class="name">${eq.name}</p>
-      <p class="meta">${eq.model} • ${eq.location}</p>
-      <div class="code">M&amp;AVP • ${eq.invNumber}</div>
-      </div><script>window.print();</script></body></html>`);
-    win.document.close();
+    pushLog(`Змінив статус ${ticketId} → ${nextStatus}`);
   };
 
   const handleApproveTicket = (ticketId) => {
-    const target = tickets.find((tk) => tk.id === ticketId);
-    if (!target || !canApproveTicket(target)) return;
+    if (!canApproveTickets) return;
     setTickets((prev) =>
       prev.map((tk) =>
         tk.id === ticketId
@@ -1112,18 +827,28 @@ export default function App() {
       setAuthError(`Невірний PIN-код. Підказка для демо: ${user.pin}`);
       return;
     }
-    setCurrentUser(user);
-    setIsAdmin(user.role === 'admin');
-    if (user.territory && user.territory !== 'Усі') {
-      setSelectedTerritory(user.territory);
-    }
+    const normalizedUser =
+      user.role === 'admin'
+        ? { ...user, territory: 'Усі' }
+        : {
+            ...user,
+            territory:
+              user.territory && user.territory !== 'Усі'
+                ? user.territory
+                : DEMO_USERS.find((d) => d.id === user.id)?.territory || 'Цех №1',
+          };
+    setCurrentUser(normalizedUser);
+    setIsAdmin(normalizedUser.role === 'admin');
+    setSelectedTerritory(
+      normalizedUser.role === 'admin' ? 'Усі' : normalizedUser.territory
+    );
     setAuthPin('');
     setAuthError('');
     setAuthNotice('');
     setEditingUserId(null);
     setIsAddUserOpen(false);
     setIsAuthModalOpen(false);
-    pushLog('Увійшов у систему', user.name);
+    pushLog('Увійшов у систему', normalizedUser.name);
   };
 
   const handleLogout = () => {
@@ -1134,10 +859,10 @@ export default function App() {
     setIsEquipmentModalOpen(false);
     setIsKnowledgeModalOpen(false);
     setIsReserveModalOpen(false);
-    setIsReserveCategoryModalOpen(false);
     setEditingUserId(null);
     setIsAddUserOpen(false);
     setIsAdmin(false);
+    setSelectedTerritory('Усі');
     setCurrentUser(null);
     setActiveTab('dashboard');
     setAuthPin('');
@@ -1155,12 +880,13 @@ export default function App() {
       setAuthError('Вкажіть ПІБ/посаду та PIN-код (мінімум 4 символи).');
       return;
     }
+    const territoryValue = newUserRole === 'admin' ? 'Усі' : newUserTerritory || territories[0]?.id || 'Цех №1';
     const createdUser = {
       id: `u-${Date.now().toString().slice(-5)}`,
       name: trimmedName,
       role: newUserRole,
-      roleLabel: getRoleLabel(newUserRole),
-      territory: newUserTerritory || 'Усі',
+      roleLabel: getRoleLabel(newUserRole, lang),
+      territory: territoryValue,
       pin: trimmedPin,
     };
     setUsers((prev) => [...prev, createdUser]);
@@ -1168,11 +894,10 @@ export default function App() {
     setNewUserName('');
     setNewUserPin('');
     setNewUserRole('requester');
-    setNewUserTerritory('Усі');
     setAuthError('');
-    setAuthNotice(`Користувача «${createdUser.name}» додано (PIN: ${createdUser.pin}).`);
+    setAuthNotice(`Користувача «${createdUser.name}» додано (${territoryValue}, PIN: ${createdUser.pin}).`);
+    pushLog(`Додав користувача ${createdUser.name} (${territoryValue})`);
     setIsAddUserOpen(false);
-    pushLog(`Додав користувача «${createdUser.name}» (${createdUser.territory})`);
   };
 
   const handleStartEditUser = (user) => {
@@ -1182,7 +907,9 @@ export default function App() {
     setEditingUserId(user.id);
     setEditUserName(user.name);
     setEditUserRole(user.role);
-    setEditUserTerritory(user.territory || 'Усі');
+    setEditUserTerritory(
+      user.role === 'admin' ? 'Усі' : user.territory || territories[0]?.id || 'Цех №1'
+    );
     setEditUserPin(user.pin);
   };
 
@@ -1201,8 +928,9 @@ export default function App() {
       setAuthError('Неможливо забрати роль адміністратора в останнього адміна.');
       return;
     }
-    const updatedRoleLabel = getRoleLabel(editUserRole);
-    const updatedTerritory = editUserTerritory || 'Усі';
+    const updatedRoleLabel = getRoleLabel(editUserRole, lang);
+    const updatedTerritory =
+      editUserRole === 'admin' ? 'Усі' : editUserTerritory || territories[0]?.id || 'Цех №1';
     setUsers((prev) =>
       prev.map((u) =>
         u.id === editingUserId
@@ -1230,12 +958,15 @@ export default function App() {
             }
           : prev
       );
-      if (editUserRole !== 'admin') setIsAdmin(false);
+      if (editUserRole !== 'admin') {
+        setIsAdmin(false);
+        setSelectedTerritory(updatedTerritory);
+      }
     }
     setEditingUserId(null);
     setAuthError('');
     setAuthNotice(`Дані користувача «${trimmedName}» оновлено.`);
-    pushLog(`Оновив користувача «${trimmedName}»`);
+    pushLog(`Оновив користувача ${trimmedName}`);
   };
 
   const handleDeleteUser = (userId) => {
@@ -1261,7 +992,7 @@ export default function App() {
     }
     setAuthError('');
     setAuthNotice(`Користувача «${target.name}» видалено.`);
-    pushLog(`Видалив користувача «${target.name}»`);
+    pushLog(`Видалив користувача ${target.name}`);
   };
 
   const handleCreateTerritory = (e) => {
@@ -1275,7 +1006,7 @@ export default function App() {
       description: newTerritory.description.trim() || 'Виробнича дільниця / об’єкт підприємства.',
     };
     setTerritories((prev) => [...prev, created]);
-    pushLog(`Додав територію «${created.name}»`);
+    pushLog(`Додав територію ${created.name}`);
     setNewTerritory({ name: '', code: '', description: '' });
     setIsTerritoryModalOpen(false);
   };
@@ -1283,38 +1014,16 @@ export default function App() {
   const handleDeleteTerritory = (e, territoryId) => {
     e.stopPropagation();
     if (!isAdminActive) return;
-
-    const eqCount = equipmentList.filter((eq) => eq.location === territoryId).length;
-    const tkCount = tickets.filter((tk) => tk.location === territoryId).length;
-    const resCount = reserveList.filter((r) => r.location === territoryId).length;
-
-    const remainingTerritories = territories.filter((t) => t.id !== territoryId);
-    const fallbackLocation = remainingTerritories[0]?.id || 'Без території';
-
-    if (eqCount > 0) {
-      setEquipmentList((prev) =>
-        prev.map((eq) => (eq.location === territoryId ? { ...eq, location: fallbackLocation } : eq))
-      );
+    const hasEquipment = equipmentList.some((eq) => eq.location === territoryId);
+    const hasTickets = tickets.some((tk) => tk.location === territoryId);
+    if (hasEquipment || hasTickets) {
+      setTerritoryError(`Неможливо видалити «${territoryId}»: до неї прив’язане обладнання або заявки.`);
+      return;
     }
-    if (tkCount > 0) {
-      setTickets((prev) =>
-        prev.map((tk) => (tk.location === territoryId ? { ...tk, location: fallbackLocation } : tk))
-      );
-    }
-    if (resCount > 0) {
-      setReserveList((prev) =>
-        prev.map((r) => (r.location === territoryId ? { ...r, location: fallbackLocation } : r))
-      );
-    }
-
     setTerritoryError('');
-    setTerritories(remainingTerritories);
+    setTerritories((prev) => prev.filter((t) => t.id !== territoryId));
     if (selectedTerritory === territoryId) setSelectedTerritory('Усі');
-    pushLog(
-      eqCount || tkCount || resCount
-        ? `Видалив територію «${territoryId}» (об’єкти перенесено в «${fallbackLocation}»)`
-        : `Видалив територію «${territoryId}»`
-    );
+    pushLog(`Видалив територію ${territoryId}`);
   };
 
   const handleCreateEquipment = (e) => {
@@ -1343,7 +1052,7 @@ export default function App() {
       ],
     };
     setEquipmentList((prev) => [created, ...prev]);
-    pushLog(`Додав обладнання «${created.name}»`);
+    pushLog(`Додав обладнання ${created.name} (${created.location})`);
     setNewEquipment({
       name: '',
       invNumber: '',
@@ -1356,74 +1065,173 @@ export default function App() {
   };
 
   const handleDeleteEquipment = (e, eqId) => {
-    if (e) e.stopPropagation();
+    e.stopPropagation();
     if (!isAdminActive) return;
     const target = equipmentList.find((item) => item.id === eqId);
     setEquipmentList((prev) => prev.filter((item) => item.id !== eqId));
     if (selectedEquipment?.id === eqId) setSelectedEquipment(null);
-    pushLog(`Видалив обладнання «${target?.name || eqId}»`);
+    if (target) pushLog(`Видалив обладнання ${target.name}`);
   };
 
-  const openCreateKnowledgeModal = () => {
-    if (!isAdminActive) return;
-    setEditingKnowledgeId(null);
-    setKnowledgeError('');
-    setNewKnowledge({
-      title: '',
-      category: 'Електрочастина',
-      desc: '',
-      content: '',
-      pdfName: '',
-      pdfDataUrl: '',
+  const handleCreateKnowledge = (e) => {
+    e.preventDefault();
+    if (!isAdminActive || !newKnowledge.title.trim()) return;
+    const created = {
+      id: `kb-${Date.now().toString().slice(-4)}`,
+      title: newKnowledge.title.trim(),
+      category: newKnowledge.category,
+      desc: newKnowledge.desc.trim() || 'Інструкція / технічна довідка.',
+      content: newKnowledge.content.trim() || 'Детальний текст інструкції ще не заповнено.',
+    };
+    setKnowledgeBase((prev) => [created, ...prev]);
+    pushLog(`Додав статтю в базу знань: ${created.title}`);
+    setNewKnowledge({ title: '', category: 'Електрочастина', desc: '', content: '' });
+    setIsKnowledgeModalOpen(false);
+  };
+
+  const handleCreateReserveItem = (e) => {
+    e.preventDefault();
+    if (!isAdminActive || !newReserveItem.name.trim()) return;
+    const qty = Math.max(1, Number(newReserveItem.quantity) || 1);
+    const created = {
+      id: `res-${Date.now().toString().slice(-4)}`,
+      name: newReserveItem.name.trim(),
+      invNumber:
+        newReserveItem.invNumber.trim() ||
+        `РЗ-${newReserveItem.type === 'КВПіА' ? 'КВП' : 'ЕЛ'}-${Math.floor(10 + Math.random() * 89)}`,
+      type: newReserveItem.type,
+      location: newReserveItem.location || territories[0]?.id || '',
+      model: newReserveItem.model.trim() || 'Модель не вказана',
+      quantity: qty,
+      condition: newReserveItem.condition,
+      notes: newReserveItem.notes.trim() || 'Резервна одиниця на складі.',
+    };
+    setReserveList((prev) => [created, ...prev]);
+    pushLog(`Додав у резерв ${created.name} (${qty} шт., ${created.location})`);
+    setNewReserveItem({
+      name: '',
+      invNumber: '',
+      type: 'Електрочастина',
+      location: territories[0]?.id || '',
+      model: '',
+      quantity: 1,
+      condition: 'Новий',
+      notes: '',
     });
-    setIsKnowledgeModalOpen(true);
+    setIsReserveModalOpen(false);
   };
 
-  const openEditKnowledgeModal = (item) => {
-    if (!isAdminActive || !item) return;
-    setSelectedKnowledge(null);
-    setEditingKnowledgeId(item.id);
-    setKnowledgeError('');
-    setNewKnowledge({
-      title: item.title || '',
-      category: item.category || 'Електрочастина',
-      desc: item.desc || '',
-      content: item.content || '',
-      pdfName: item.pdfName || '',
-      pdfDataUrl: item.pdfDataUrl || '',
-    });
-    setIsKnowledgeModalOpen(true);
-  };
-
-  const handleDeleteKnowledge = (id) => {
+  const handleAdjustReserveQty = (itemId, delta) => {
     if (!isAdminActive) return;
-    setKnowledgeBase((prev) => prev.filter((item) => item.id !== id));
-    if (selectedKnowledge?.id === id) setSelectedKnowledge(null);
-    pushLog('Видалив статтю бази знань');
+    const target = reserveList.find((item) => item.id === itemId);
+    setReserveList((prev) =>
+      prev
+        .map((item) =>
+          item.id === itemId ? { ...item, quantity: Math.max(0, item.quantity + delta) } : item
+        )
+        .filter((item) => item.quantity > 0)
+    );
+    if (target) pushLog(`Змінив резерв ${target.name} (${delta > 0 ? `+${delta}` : delta})`);
+  };
+
+  const handleIssueReserveToEquipment = (itemId) => {
+    if (!isAdminActive) return;
+    const item = reserveList.find((r) => r.id === itemId);
+    if (!item || item.quantity <= 0) return;
+    const promotedEquipment = {
+      id: `eq-${Date.now().toString().slice(-4)}`,
+      name: item.name.replace(/\s*\(резерв\)\s*$/i, ''),
+      invNumber: item.invNumber,
+      type: item.type,
+      location: item.location,
+      model: item.model,
+      status: 'В роботі',
+      params: [
+        { label: 'Стан при видачі', value: item.condition },
+        { label: 'Джерело', value: 'База резерву' },
+      ],
+      history: [
+        {
+          date: new Date().toLocaleDateString('uk-UA'),
+          desc: `Видано з бази резервного обладнання (${item.notes || 'без приміток'})`,
+          tech: currentUser?.name || 'Адмін',
+        },
+      ],
+    };
+    setEquipmentList((prev) => [promotedEquipment, ...prev]);
+    setReserveList((prev) =>
+      prev
+        .map((r) => (r.id === itemId ? { ...r, quantity: r.quantity - 1 } : r))
+        .filter((r) => r.quantity > 0)
+    );
+    pushLog(`Перевів у роботу з резерву: ${promotedEquipment.name}`);
+  };
+
+  const handleExportJson = () => {
+    try {
+      const payload = {
+        exportedAt: new Date().toISOString(),
+        territories,
+        equipmentList,
+        reserveList,
+        tickets,
+        knowledgeBase,
+        activityLog,
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `mavp-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      setImportError('Не вдалося експортувати дані.');
+    }
+  };
+
+  const handleImportJson = (e) => {
+    const file = e.target.files?.[0];
+    if (!file || !isAdminActive) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result || '{}'));
+        if (Array.isArray(parsed.territories)) setTerritories(parsed.territories);
+        if (Array.isArray(parsed.equipmentList)) setEquipmentList(parsed.equipmentList);
+        if (Array.isArray(parsed.reserveList)) setReserveList(parsed.reserveList);
+        if (Array.isArray(parsed.tickets)) setTickets(parsed.tickets);
+        if (Array.isArray(parsed.knowledgeBase)) setKnowledgeBase(parsed.knowledgeBase);
+        if (Array.isArray(parsed.activityLog)) setActivityLog(parsed.activityLog);
+        setImportError('');
+        pushLog('Імпортував резервну копію JSON');
+      } catch {
+        setImportError('Некоректний JSON-файл.');
+      }
+    };
+    reader.readAsText(file);
   };
 
   const navItems = useMemo(() => {
     const base = [
-      { id: 'dashboard', label: 'Дашборд', icon: LayoutDashboard },
-      { id: 'territories', label: 'Території', icon: MapPin },
+      { id: 'dashboard', label: t('dashboard'), icon: LayoutDashboard },
+      { id: 'territories', label: t('territories'), icon: MapPin },
+      { id: 'equipment', label: t('equipment'), icon: Cpu },
     ];
-    if (canViewEquipment) {
-      base.push({ id: 'equipment', label: 'Обладнання', icon: Cpu });
-    }
     if (canViewReserve) {
       base.push({
         id: 'reserve',
-        label: 'Резерв',
+        label: t('reserve'),
         icon: PackageCheck,
         badge: visibleReserve.reduce((acc, item) => acc + item.quantity, 0),
       });
     }
-    base.push({ id: 'tickets', label: 'Заявки', icon: ClipboardList, badge: stats.openTickets });
+    base.push({ id: 'tickets', label: t('tickets'), icon: ClipboardList, badge: stats.openTickets });
     if (canViewKnowledge) {
-      base.push({ id: 'knowledge', label: 'База знань', icon: BookOpen });
+      base.push({ id: 'knowledge', label: t('knowledge'), icon: BookOpen });
     }
     return base;
-  }, [canViewEquipment, canViewReserve, visibleReserve, stats.openTickets, canViewKnowledge]);
+  }, [lang, canViewReserve, visibleReserve, stats.openTickets, canViewKnowledge]);
 
   const priorityBadge = (priority) => {
     if (priority === 'Високий') return 'bg-rose-50 text-rose-700 border-rose-200';
@@ -1437,50 +1245,37 @@ export default function App() {
     return 'bg-amber-50 text-amber-700 border-amber-200';
   };
 
-  const kipaBackgroundStyle = {
-    backgroundColor: '#eef3f8',
-    backgroundImage: [
-      'radial-gradient(ellipse 68% 52% at 12% 10%, rgba(37, 99, 235, 0.16), transparent 60%)',
-      'radial-gradient(ellipse 60% 48% at 90% 16%, rgba(13, 148, 136, 0.14), transparent 62%)',
-      'radial-gradient(ellipse 65% 55% at 72% 94%, rgba(79, 70, 229, 0.13), transparent 60%)',
-      'linear-gradient(to right, rgba(15, 23, 42, 0.045) 1px, transparent 1px)',
-      'linear-gradient(to bottom, rgba(15, 23, 42, 0.045) 1px, transparent 1px)',
-      'linear-gradient(to right, rgba(37, 99, 235, 0.085) 1px, transparent 1px)',
-      'linear-gradient(to bottom, rgba(37, 99, 235, 0.085) 1px, transparent 1px)',
-    ].join(', '),
-    backgroundSize: '100% 100%, 100% 100%, 100% 100%, 16px 16px, 16px 16px, 80px 80px, 80px 80px',
-  };
+  const translatePriority = (p) =>
+    p === 'Високий' ? t('prioHigh') : p === 'Середній' ? t('prioMedium') : t('prioLow');
+  const translateStatus = (s) =>
+    s === 'Виконано' ? t('statusDone') : s === 'В роботі' ? t('statusInWork') : t('statusNew');
 
-  const kipaOverlayPattern =
-    "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='440' height='360' viewBox='0 0 440 360'%3E%3Cg fill='none' stroke='%231e3a8a' stroke-opacity='0.075' stroke-width='1.35' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='86' cy='92' r='44'/%3E%3Ccircle cx='86' cy='92' r='36' stroke-dasharray='3 5'/%3E%3Cpath d='M58 106 A34 34 0 0 1 114 106'/%3E%3Cpath d='M86 92 L106 72' stroke-width='1.7'/%3E%3Crect x='76' y='136' width='20' height='14' rx='2'/%3E%3Cpath d='M86 150 v18'/%3E%3Crect x='250' y='44' width='78' height='112' rx='6'/%3E%3Cline x1='289' y1='44' x2='289' y2='156'/%3E%3Crect x='260' y='62' width='20' height='10' rx='1.5'/%3E%3Cpath d='M260 84 h20M260 94 h15M298 68 h20M298 78 h16'/%3E%3Ccircle cx='306' cy='132' r='6'/%3E%3Cpath d='M72 268 h24 v-36 h20 v36 h24'/%3E%3Ccircle cx='96' cy='250' r='16'/%3E%3Ccircle cx='120' cy='250' r='16'/%3E%3Crect x='314' y='234' width='56' height='42' rx='8'/%3E%3Ccircle cx='342' cy='255' r='11'/%3E%3Cpath d='M342 276 v28 M330 304 h24'/%3E%3Cpath d='M188 118 h14 M195 111 v14' stroke-opacity='0.09'/%3E%3Cpath d='M212 292 h14 M219 285 v14' stroke-opacity='0.09'/%3E%3Cpath d='M130 92 h120 M328 100 h46 v134' stroke-dasharray='5 5' stroke-opacity='0.055'/%3E%3C/g%3E%3C/svg%3E\")";
-
+  // Екран обов'язкового входу
   if (!currentUser) {
     return (
-      <div
-        className="relative min-h-screen text-slate-900 flex items-center justify-center p-4 overflow-hidden"
-        style={kipaBackgroundStyle}
-      >
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 opacity-90"
-          style={{
-            backgroundImage: kipaOverlayPattern,
-            backgroundRepeat: 'repeat',
-            backgroundSize: '440px 360px',
-          }}
-        />
+      <div className="min-h-screen bg-slate-50 text-slate-900 flex items-center justify-center p-4">
         <form
           onSubmit={handleLogin}
-          className="relative z-10 bg-white/90 backdrop-blur-md rounded-2xl max-w-md w-full shadow-xl border border-white/80 ring-1 ring-slate-900/5 overflow-hidden"
+          className="bg-white rounded-2xl max-w-md w-full shadow-lg border border-slate-200 overflow-hidden"
         >
-          <div className="p-6 border-b border-slate-100 flex items-center gap-3">
-            <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-indigo-600 to-emerald-600 flex items-center justify-center text-white shadow-sm">
-              <Settings className="w-5 h-5" />
+          <div className="p-6 border-b border-slate-100 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-indigo-600 to-emerald-600 flex items-center justify-center text-white shadow-sm">
+                <Settings className="w-5 h-5" />
+              </div>
+              <div>
+                <h1 className="font-bold text-slate-900 text-lg leading-tight">{t('appName')}</h1>
+                <p className="text-xs text-slate-500">{t('requiredLogin')}</p>
+              </div>
             </div>
-            <div>
-              <h1 className="font-bold text-slate-900 text-lg leading-tight">M&AVP</h1>
-              <p className="text-xs text-slate-500">Вхід у обліковий запис обов’язковий</p>
-            </div>
+            <button
+              type="button"
+              onClick={() => setLang((prev) => (prev === 'uk' ? 'en' : 'uk'))}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50"
+            >
+              <Globe className="w-3.5 h-3.5 text-indigo-600" />
+              {lang === 'uk' ? 'EN' : 'UK'}
+            </button>
           </div>
 
           <div className="p-6 space-y-4">
@@ -1492,7 +1287,7 @@ export default function App() {
 
             <div>
               <label className="block text-xs font-semibold text-slate-600 mb-1">
-                Оберіть обліковий запис
+                {t('selectAccount')}
               </label>
               <select
                 value={authUserId}
@@ -1504,7 +1299,7 @@ export default function App() {
               >
                 {users.map((u) => (
                   <option key={u.id} value={u.id}>
-                    {u.name} — {u.roleLabel}
+                    {u.name} — {u.role === 'admin' ? t('allTerritories') : u.territory}
                   </option>
                 ))}
               </select>
@@ -1512,20 +1307,20 @@ export default function App() {
 
             <div>
               <label className="block text-xs font-semibold text-slate-600 mb-1">
-                PIN-код доступу *
+                {t('pinLabel')}
               </label>
               <input
                 type="password"
                 required
                 autoFocus
-                placeholder="Введіть PIN-код"
+                placeholder={t('pinPlaceholder')}
                 value={authPin}
                 onChange={(e) => setAuthPin(e.target.value)}
                 className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
               />
               <p className="text-[11px] text-slate-400 mt-1.5">
                 Демо-PIN: <b>Адмін</b> <code>1234</code>, <b>Інженер</b> <code>2222</code>,{' '}
-                <b>Електромонтер</b> <code>3333</code>, <b>Заявник</b> <code>0000</code>.
+                <b>Електромонтер</b> <code>3333</code>, <b>Заявник (Цех №1)</b> <code>0000</code>.
               </p>
             </div>
           </div>
@@ -1535,7 +1330,7 @@ export default function App() {
               type="submit"
               className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-sm"
             >
-              <LogIn className="w-4 h-4" /> Увійти в систему
+              <LogIn className="w-4 h-4" /> {t('loginBtn')}
             </button>
           </div>
         </form>
@@ -1544,50 +1339,61 @@ export default function App() {
   }
 
   return (
-    <div
-      className="relative min-h-screen text-slate-900 flex flex-col md:flex-row overflow-x-hidden"
-      style={kipaBackgroundStyle}
-    >
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-0 z-0 opacity-80"
-        style={{
-          backgroundImage: kipaOverlayPattern,
-          backgroundRepeat: 'repeat',
-          backgroundSize: '440px 360px',
-        }}
-      />
+    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col md:flex-row">
       {/* Бокове меню (ПК) */}
-      <aside className="relative z-10 hidden md:flex md:w-72 md:flex-col md:shrink-0 bg-white/90 backdrop-blur-md border-r border-slate-200/80 p-4 justify-between sticky top-0 h-screen">
-        <div className="space-y-6">
-          <div className="flex items-center gap-3 px-2">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-600 to-emerald-600 flex items-center justify-center text-white shadow-sm">
-              <Settings className="w-5 h-5" />
+      <aside className="hidden md:flex md:w-72 md:flex-col md:shrink-0 bg-white border-r border-slate-200 p-4 justify-between sticky top-0 h-screen overflow-y-auto">
+        <div className="space-y-5">
+          <div className="flex items-center justify-between gap-2 px-2">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-600 to-emerald-600 flex items-center justify-center text-white shadow-sm">
+                <Settings className="w-5 h-5" />
+              </div>
+              <div>
+                <h1 className="font-bold text-slate-900 text-base leading-tight">{t('appName')}</h1>
+                <p className="text-[11px] text-slate-500">{t('appSubtitle')}</p>
+              </div>
             </div>
-            <div>
-              <h1 className="font-bold text-slate-900 text-base leading-tight">M&AVP</h1>
-              <p className="text-[11px] text-slate-500">Електро • КВПіА • ТОіР</p>
-            </div>
+            <button
+              type="button"
+              onClick={() => setLang((prev) => (prev === 'uk' ? 'en' : 'uk'))}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-slate-200 text-[11px] font-bold text-slate-700 hover:bg-slate-50"
+              title="Switch language"
+            >
+              <Globe className="w-3.5 h-3.5 text-indigo-600" />
+              {lang === 'uk' ? 'EN' : 'UK'}
+            </button>
           </div>
 
+          {/* Глобальний перемикач території (заблокований для не-адмінів) */}
           <div className="bg-slate-50 p-3 rounded-xl border border-slate-200/80 space-y-1.5">
             <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
-              <MapPin className="w-3.5 h-3.5 text-indigo-600" /> Територія
+              <MapPin className="w-3.5 h-3.5 text-indigo-600" /> {t('territory')}
             </label>
-            <select
-              value={selectedTerritory}
-              onChange={(e) => setSelectedTerritory(e.target.value)}
-              className="w-full px-2.5 py-2 text-xs font-semibold bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500 text-slate-800"
-            >
-              <option value="Усі">Усі території</option>
-              {territories.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
+            {isTerritoryLocked ? (
+              <div className="px-2.5 py-2 text-xs font-semibold bg-slate-100 border border-slate-200 rounded-lg text-slate-700 flex items-center justify-between">
+                <span>{lockedTerritory}</span>
+                <Lock className="w-3.5 h-3.5 text-slate-400" />
+              </div>
+            ) : (
+              <select
+                value={selectedTerritory}
+                onChange={(e) => setSelectedTerritory(e.target.value)}
+                className="w-full px-2.5 py-2 text-xs font-semibold bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500 text-slate-800"
+              >
+                <option value="Усі">{t('allTerritories')}</option>
+                {territories.map((tr) => (
+                  <option key={tr.id} value={tr.id}>
+                    {tr.name}
+                  </option>
+                ))}
+              </select>
+            )}
+            {isTerritoryLocked && (
+              <p className="text-[10px] text-slate-400">{t('lockedTerritoryHint')}</p>
+            )}
           </div>
 
+          {/* Навігація */}
           <nav className="space-y-1">
             {navItems.map((item) => {
               const Icon = item.icon;
@@ -1617,26 +1423,28 @@ export default function App() {
           </nav>
         </div>
 
+        {/* Блок авторизації та дій */}
         <div className="space-y-2.5 pt-4 border-t border-slate-100">
           <div className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-xl bg-slate-50 border border-slate-200/80">
             <div className="min-w-0">
               <p className="text-xs font-bold text-slate-800 truncate">{currentUser.name}</p>
-              <p className="text-[10px] text-slate-500 truncate">{currentUser.roleLabel}</p>
+              <p className="text-[10px] text-slate-500 truncate">
+                {getRoleLabel(currentUser.role, lang)}
+              </p>
             </div>
             <div className="flex items-center gap-1 shrink-0">
               <button
                 type="button"
                 onClick={() => openAuthForSwitch('Оберіть інший обліковий запис для входу.')}
                 className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-slate-200 text-slate-700 text-[11px] font-semibold hover:bg-slate-100"
-                title="Змінити користувача"
               >
-                Змінити
+                {t('changeUser')}
               </button>
               <button
                 type="button"
                 onClick={handleLogout}
                 className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-slate-200 text-slate-600 text-[11px] font-semibold hover:bg-slate-100"
-                title="Вийти"
+                title={t('logoutTitle')}
               >
                 <LogOut className="w-3.5 h-3.5" />
               </button>
@@ -1660,7 +1468,7 @@ export default function App() {
                   ) : (
                     <Shield className="w-4 h-4 text-slate-400" />
                   )}
-                  Режим Адміна: {isAdmin ? 'УВІМК' : 'ВИМК'}
+                  {isAdmin ? t('adminModeOn') : t('adminModeOff')}
                 </span>
               </button>
 
@@ -1674,10 +1482,24 @@ export default function App() {
               >
                 <span className="flex items-center gap-1.5">
                   <UserPlus className="w-4 h-4" />
-                  Додати користувача ({users.length})
+                  {t('addUserBtn')} ({users.length})
                 </span>
                 <ChevronRight className="w-3.5 h-3.5" />
               </button>
+
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleExportJson}
+                  className="inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  <Download className="w-3.5 h-3.5" /> {t('exportJson')}
+                </button>
+                <label className="inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer">
+                  <Upload className="w-3.5 h-3.5" /> {t('importJson')}
+                  <input type="file" accept="application/json" onChange={handleImportJson} className="hidden" />
+                </label>
+              </div>
             </>
           )}
 
@@ -1687,128 +1509,112 @@ export default function App() {
             className="w-full flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold py-2.5 px-4 rounded-xl shadow-sm transition-colors"
           >
             <Plus className="w-4 h-4" />
-            Нова заявка
+            {t('newTicketBtn')}
           </button>
         </div>
       </aside>
 
       {/* Мобільна шапка */}
-      <header className="relative z-10 md:hidden sticky top-0 bg-white/90 backdrop-blur-md border-b border-slate-200/80 px-4 py-3 space-y-2.5">
+      <header className="md:hidden sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-slate-200 px-4 py-3 space-y-2.5">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-600 to-emerald-600 flex items-center justify-center text-white">
               <Settings className="w-4 h-4" />
             </div>
-            <span className="font-bold text-slate-900 text-sm">M&AVP</span>
+            <span className="font-bold text-slate-900 text-sm">{t('appName')}</span>
           </div>
           <div className="flex items-center gap-1.5">
             <button
+              type="button"
+              onClick={() => setLang((prev) => (prev === 'uk' ? 'en' : 'uk'))}
+              className="px-2 py-1.5 rounded-lg border border-slate-200 text-[11px] font-bold text-slate-700"
+            >
+              {lang === 'uk' ? 'EN' : 'UK'}
+            </button>
+            <button
               onClick={() => openAuthForSwitch('Оберіть обліковий запис для входу.')}
               className="px-2 py-1.5 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1 bg-emerald-50 text-emerald-700 border-emerald-200"
-              title="Змінити користувача"
             >
               <LogIn className="w-3.5 h-3.5" />
-              {currentUser.role === 'admin' ? 'Адмін' : 'Вхід'}
+              {currentUser.role === 'admin' ? 'Admin' : t('loginShort')}
             </button>
             <button
               onClick={handleLogout}
               className="p-1.5 rounded-lg border bg-slate-50 text-slate-600 border-slate-200"
-              title="Вийти"
+              title={t('logoutTitle')}
             >
               <LogOut className="w-4 h-4" />
             </button>
-            {currentUser.role === 'admin' && (
-              <button
-                onClick={() => setIsAdmin((prev) => !prev)}
-                className={`p-1.5 rounded-lg border ${
-                  isAdmin
-                    ? 'bg-amber-50 text-amber-700 border-amber-200'
-                    : 'bg-slate-50 text-slate-500 border-slate-200'
-                }`}
-                title={isAdmin ? 'Адмін-режим увімкнено' : 'Увімкнути адмін-режим'}
-              >
-                {isAdmin ? <ShieldCheck className="w-4 h-4" /> : <Shield className="w-4 h-4" />}
-              </button>
-            )}
             <button
               onClick={() => openCreateTicketModal()}
               className="flex items-center gap-1 bg-indigo-600 text-white text-xs font-semibold px-3 py-1.5 rounded-lg shadow-sm"
             >
               <Plus className="w-3.5 h-3.5" />
-              Заявка
+              {t('tickets')}
             </button>
           </div>
         </div>
         <div className="flex items-center gap-2">
           <MapPin className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
-          <select
-            value={selectedTerritory}
-            onChange={(e) => setSelectedTerritory(e.target.value)}
-            className="w-full px-2.5 py-1.5 text-xs font-medium bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500 text-slate-800"
-          >
-            <option value="Усі">Усі території</option>
-            {territories.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
-          </select>
+          {isTerritoryLocked ? (
+            <div className="w-full px-2.5 py-1.5 text-xs font-semibold bg-slate-100 border border-slate-200 rounded-lg text-slate-700 flex items-center justify-between">
+              <span>{lockedTerritory}</span>
+              <Lock className="w-3.5 h-3.5 text-slate-400" />
+            </div>
+          ) : (
+            <select
+              value={selectedTerritory}
+              onChange={(e) => setSelectedTerritory(e.target.value)}
+              className="w-full px-2.5 py-1.5 text-xs font-medium bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500 text-slate-800"
+            >
+              <option value="Усі">{t('allTerritories')}</option>
+              {territories.map((tr) => (
+                <option key={tr.id} value={tr.id}>
+                  {tr.name}
+                </option>
+              ))}
+            </select>
+          )}
         </div>
       </header>
 
       {/* Основний контент */}
-      <main className="relative z-10 flex-1 p-4 md:p-8 pb-24 md:pb-8 max-w-6xl w-full mx-auto">
+      <main className="flex-1 p-4 md:p-8 pb-24 md:pb-8 max-w-6xl w-full mx-auto">
+        {importError && (
+          <div className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700 flex items-center justify-between">
+            <span>{importError}</span>
+            <button onClick={() => setImportError('')} className="underline">
+              {t('close')}
+            </button>
+          </div>
+        )}
+
         {activeTab === 'dashboard' && (
           <div className="space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
-                <h2 className="text-2xl font-bold text-slate-900">Огляд стану</h2>
+                <h2 className="text-2xl font-bold text-slate-900">{t('overview')}</h2>
                 <p className="text-sm text-slate-500 mt-0.5">
-                  Територія:{' '}
+                  {t('territory')}:{' '}
                   <span className="font-semibold text-indigo-600">
-                    {selectedTerritory === 'Усі' ? 'Усі території підприємства' : selectedTerritory}
+                    {activeTerritory === 'Усі' ? t('allTerritoriesFull') : activeTerritory}
                   </span>
                 </p>
               </div>
-              <div className="flex items-center gap-2 flex-wrap">
-                {isAdminActive && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={handleExportJson}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 shadow-sm"
-                    >
-                      <Download className="w-3.5 h-3.5" /> Експорт JSON
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => importInputRef.current?.click()}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 shadow-sm"
-                    >
-                      <Upload className="w-3.5 h-3.5" /> Імпорт JSON
-                    </button>
-                    <input
-                      ref={importInputRef}
-                      type="file"
-                      accept="application/json,.json"
-                      onChange={handleImportJson}
-                      className="hidden"
-                    />
-                  </>
-                )}
+              {!isTerritoryLocked && (
                 <button
                   onClick={() => setActiveTab('territories')}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-700 px-2 py-1.5"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 hover:text-indigo-700"
                 >
-                  Території <ChevronRight className="w-4 h-4" />
+                  {t('changeTerritory')} <ChevronRight className="w-4 h-4" />
                 </button>
-              </div>
+              )}
             </div>
 
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
               <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-medium text-slate-500">Відкриті заявки</span>
+                  <span className="text-xs font-medium text-slate-500">{t('openTickets')}</span>
                   <ClipboardList className="w-4 h-4 text-blue-600" />
                 </div>
                 <p className="text-2xl font-bold text-slate-900">{stats.openTickets}</p>
@@ -1816,7 +1622,7 @@ export default function App() {
 
               <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-medium text-slate-500">Критичні</span>
+                  <span className="text-xs font-medium text-slate-500">{t('critical')}</span>
                   <AlertTriangle className="w-4 h-4 text-rose-600" />
                 </div>
                 <p className="text-2xl font-bold text-rose-600">{stats.criticalTickets}</p>
@@ -1824,7 +1630,7 @@ export default function App() {
 
               <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-medium text-slate-500">Електрочастина</span>
+                  <span className="text-xs font-medium text-slate-500">{t('electro')}</span>
                   <Zap className="w-4 h-4 text-amber-500" />
                 </div>
                 <p className="text-2xl font-bold text-slate-900">{stats.electroCount}</p>
@@ -1832,92 +1638,26 @@ export default function App() {
 
               <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-medium text-slate-500">Прилади КВПіА</span>
+                  <span className="text-xs font-medium text-slate-500">{t('kvp')}</span>
                   <Gauge className="w-4 h-4 text-emerald-600" />
                 </div>
                 <p className="text-2xl font-bold text-slate-900">{stats.kvpCount}</p>
               </div>
             </div>
 
-            {canViewReserve && (
-              <div className="bg-white rounded-2xl border border-amber-200/80 shadow-sm overflow-hidden">
-                <div className="p-4 border-b border-amber-100 flex items-center justify-between gap-2 flex-wrap">
-                  <div className="flex items-center gap-2">
-                    <PackageCheck className="w-4 h-4 text-amber-600" />
-                    <h3 className="font-bold text-slate-900">
-                      Наявний резерв ({effectiveReserveTerritory})
-                    </h3>
-                  </div>
-                  <button
-                    onClick={() => setActiveTab('reserve')}
-                    className="text-xs font-semibold text-amber-700 hover:underline"
-                  >
-                    Відкрити резерв
-                  </button>
-                </div>
-                <div className="divide-y divide-slate-100">
-                  {visibleReserve.length === 0 ? (
-                    <p className="p-5 text-xs text-slate-500 text-center">
-                      Для території «{effectiveReserveTerritory}» позицій у резерві немає.
-                    </p>
-                  ) : (
-                    visibleReserve.slice(0, 4).map((item) => (
-                      <div
-                        key={item.id}
-                        className="p-3.5 flex items-center justify-between gap-3 hover:bg-amber-50/30"
-                      >
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="text-[11px] font-bold text-amber-700">
-                              {item.invNumber}
-                            </span>
-                            <span className="text-sm font-semibold text-slate-900 truncate">
-                              {item.name}
-                            </span>
-                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
-                              {item.category || 'Інше'}
-                            </span>
-                            {item.quantity <= 1 && (
-                              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200">
-                                Критично
-                              </span>
-                            )}
-                          </div>
-                          <p className="text-xs text-slate-500 mt-0.5">
-                            {item.location} • {item.condition}
-                          </p>
-                        </div>
-                        <span
-                          className={`text-xs font-bold px-2.5 py-1 rounded-full border shrink-0 ${
-                            item.quantity <= 1
-                              ? 'bg-rose-50 text-rose-700 border-rose-200'
-                              : 'bg-amber-50 text-amber-800 border-amber-200'
-                          }`}
-                        >
-                          {item.quantity} шт.
-                        </span>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </div>
-            )}
-
             <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
               <div className="p-4 border-b border-slate-100 flex items-center justify-between">
-                <h3 className="font-bold text-slate-900">Останні заявки</h3>
+                <h3 className="font-bold text-slate-900">{t('recentTickets')}</h3>
                 <button
                   onClick={() => setActiveTab('tickets')}
                   className="text-xs font-semibold text-indigo-600 hover:underline"
                 >
-                  Усі заявки
+                  {t('allTickets')}
                 </button>
               </div>
               <div className="divide-y divide-slate-100">
                 {visibleTickets.length === 0 ? (
-                  <p className="p-6 text-sm text-slate-500 text-center">
-                    За обраною територією заявок немає.
-                  </p>
+                  <p className="p-6 text-sm text-slate-500 text-center">{t('noTickets')}</p>
                 ) : (
                   visibleTickets.slice(0, 4).map((tk) => (
                     <div
@@ -1935,7 +1675,7 @@ export default function App() {
                               tk.priority
                             )}`}
                           >
-                            {tk.priority}
+                            {translatePriority(tk.priority)}
                           </span>
                         </div>
                         <p className="text-xs text-slate-500 mt-1">{tk.description}</p>
@@ -1945,7 +1685,7 @@ export default function App() {
                           tk.status
                         )}`}
                       >
-                        {tk.status}
+                        {translateStatus(tk.status)}
                       </span>
                     </div>
                   ))
@@ -1953,30 +1693,23 @@ export default function App() {
               </div>
             </div>
 
-            {isAdminActive && (
+            {isAdminActive && activityLog.length > 0 && (
               <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-                <div className="p-4 border-b border-slate-100 flex items-center justify-between">
-                  <h3 className="font-bold text-slate-900">Журнал змін (автозбереження у браузері)</h3>
-                  <span className="text-xs text-slate-400">{activityLog.length} записів</span>
+                <div className="p-4 border-b border-slate-100 flex items-center gap-2">
+                  <History className="w-4 h-4 text-slate-500" />
+                  <h3 className="font-bold text-slate-900 text-sm">{t('activityLog')}</h3>
                 </div>
-                <div className="divide-y divide-slate-100 max-h-60 overflow-y-auto">
-                  {activityLog.length === 0 ? (
-                    <p className="p-5 text-xs text-slate-500 text-center">
-                      Поки що змін не зафіксовано. Дані автоматично зберігаються у браузері.
-                    </p>
-                  ) : (
-                    activityLog.map((entry) => (
-                      <div
-                        key={entry.id}
-                        className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs"
-                      >
-                        <span className="text-slate-700">
-                          <b className="font-semibold text-slate-900">{entry.actor}</b> — {entry.action}
-                        </span>
-                        <span className="text-slate-400 shrink-0 font-mono">{entry.time}</span>
-                      </div>
-                    ))
-                  )}
+                <div className="divide-y divide-slate-100 max-h-56 overflow-y-auto">
+                  {activityLog.slice(0, 12).map((entry) => (
+                    <div key={entry.id} className="px-4 py-2.5 text-xs flex items-center justify-between gap-3">
+                      <span className="text-slate-700">
+                        <b>{entry.actor}</b>: {entry.text}
+                      </span>
+                      <span className="text-slate-400 shrink-0">
+                        {entry.date} {entry.time}
+                      </span>
+                    </div>
+                  ))}
                 </div>
               </div>
             )}
@@ -1987,18 +1720,20 @@ export default function App() {
           <div className="space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
-                <h2 className="text-2xl font-bold text-slate-900">Території та об'єкти</h2>
+                <h2 className="text-2xl font-bold text-slate-900">{t('territories')}</h2>
                 <p className="text-sm text-slate-500 mt-0.5">
-                  Оберіть цех або дільницю, щоб відфільтрувати обладнання, заявки та статистику
+                  {isTerritoryLocked
+                    ? `Ваш профіль закріплений за територією: ${lockedTerritory}`
+                    : 'Оберіть цех або дільницю, щоб відфільтрувати обладнання, заявки та статистику'}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                {selectedTerritory !== 'Усі' && (
+                {!isTerritoryLocked && activeTerritory !== 'Усі' && (
                   <button
                     onClick={() => setSelectedTerritory('Усі')}
                     className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 shadow-sm"
                   >
-                    Показати всі території
+                    {t('allTerritories')}
                   </button>
                 )}
                 {isAdminActive && (
@@ -2010,7 +1745,7 @@ export default function App() {
                     className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition-colors"
                   >
                     <Plus className="w-4 h-4" />
-                    Додати територію
+                    {t('addTerritoryBtn')}
                   </button>
                 )}
               </div>
@@ -2023,26 +1758,30 @@ export default function App() {
                   onClick={() => setTerritoryError('')}
                   className="text-rose-600 hover:text-rose-800 font-semibold shrink-0"
                 >
-                  Закрити
+                  {t('close')}
                 </button>
               </div>
             )}
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {territories.map((t) => {
-                const eqItems = equipmentList.filter((e) => e.location === t.id);
+              {visibleTerritories.map((tr) => {
+                const eqItems = equipmentList.filter(
+                  (e) => normalizeTerritory(e.location) === normalizeTerritory(tr.id)
+                );
                 const elCount = eqItems.filter((e) => e.type === 'Електрочастина').length;
                 const kvpCount = eqItems.filter((e) => e.type === 'КВПіА').length;
                 const openCount = tickets.filter(
-                  (tk) => tk.location === t.id && tk.status !== 'Виконано'
+                  (tk) =>
+                    normalizeTerritory(tk.location) === normalizeTerritory(tr.id) &&
+                    tk.status !== 'Виконано'
                 ).length;
-                const isSelected = selectedTerritory === t.id;
+                const isSelected = activeTerritory === tr.id;
 
                 return (
                   <div
-                    key={t.id}
+                    key={tr.id}
                     onClick={() => {
-                      setSelectedTerritory(t.id);
+                      if (!isTerritoryLocked) setSelectedTerritory(tr.id);
                       setActiveTab('dashboard');
                     }}
                     role="button"
@@ -2050,7 +1789,7 @@ export default function App() {
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault();
-                        setSelectedTerritory(t.id);
+                        if (!isTerritoryLocked) setSelectedTerritory(tr.id);
                         setActiveTab('dashboard');
                       }
                     }}
@@ -2066,12 +1805,12 @@ export default function App() {
                       </div>
                       <div className="flex items-center gap-1.5">
                         <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
-                          {t.code}
+                          {tr.code}
                         </span>
                         {isAdminActive && (
                           <button
                             type="button"
-                            onClick={(e) => handleDeleteTerritory(e, t.id)}
+                            onClick={(e) => handleDeleteTerritory(e, tr.id)}
                             className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
                             title="Видалити територію"
                           >
@@ -2080,8 +1819,8 @@ export default function App() {
                         )}
                       </div>
                     </div>
-                    <h3 className="font-bold text-slate-900 text-base">{t.name}</h3>
-                    <p className="text-xs text-slate-500 mt-1 line-clamp-2">{t.description}</p>
+                    <h3 className="font-bold text-slate-900 text-base">{tr.name}</h3>
+                    <p className="text-xs text-slate-500 mt-1 line-clamp-2">{tr.description}</p>
                     <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
                       <span className="text-slate-600">
                         ЕЛ: <b>{elCount}</b> • КВП: <b>{kvpCount}</b>
@@ -2091,7 +1830,7 @@ export default function App() {
                           openCount > 0 ? 'text-rose-600' : 'text-emerald-600'
                         }`}
                       >
-                        {openCount > 0 ? `${openCount} відкр.` : 'Без заявок'}
+                        {openCount > 0 ? `${openCount}` : 'OK'}
                       </span>
                     </div>
                   </div>
@@ -2105,9 +1844,9 @@ export default function App() {
           <div className="space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h2 className="text-2xl font-bold text-slate-900">Реєстр обладнання</h2>
+                <h2 className="text-2xl font-bold text-slate-900">{t('equipment')}</h2>
                 <p className="text-sm text-slate-500 mt-0.5">
-                  Пошук за назвою, моделлю або інвентарним номером
+                  {t('territory')}: <b>{activeTerritory}</b>
                 </p>
               </div>
               {isAdminActive && (
@@ -2116,14 +1855,14 @@ export default function App() {
                     setNewEquipment((prev) => ({
                       ...prev,
                       location:
-                        selectedTerritory !== 'Усі' ? selectedTerritory : territories[0]?.id || '',
+                        activeTerritory !== 'Усі' ? activeTerritory : territories[0]?.id || '',
                     }));
                     setIsEquipmentModalOpen(true);
                   }}
                   className="inline-flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold px-4 py-2.5 rounded-xl shadow-sm transition-colors"
                 >
                   <Plus className="w-4 h-4" />
-                  Додати обладнання
+                  {t('addEquipmentBtn')}
                 </button>
               )}
             </div>
@@ -2145,21 +1884,23 @@ export default function App() {
                 className="px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
               >
                 <option value="Усі">Усі напрями</option>
-                <option value="Електрочастина">Електрочастина</option>
-                <option value="КВПіА">КВПіА</option>
+                <option value="Електрочастина">{t('electro')}</option>
+                <option value="КВПіА">{t('kvp')}</option>
               </select>
-              <select
-                value={selectedTerritory}
-                onChange={(e) => setSelectedTerritory(e.target.value)}
-                className="px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-              >
-                <option value="Усі">Усі території</option>
-                {territories.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
-                  </option>
-                ))}
-              </select>
+              {!isTerritoryLocked && (
+                <select
+                  value={selectedTerritory}
+                  onChange={(e) => setSelectedTerritory(e.target.value)}
+                  className="px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                >
+                  <option value="Усі">{t('allTerritories')}</option>
+                  {territories.map((tr) => (
+                    <option key={tr.id} value={tr.id}>
+                      {tr.name}
+                    </option>
+                  ))}
+                </select>
+              )}
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -2205,14 +1946,14 @@ export default function App() {
                             : 'bg-amber-50 text-amber-700 border-amber-200'
                         }`}
                       >
-                        {eq.status}
+                        {eq.status === 'В роботі' ? t('inWork') : t('needsAttention')}
                       </span>
                       {isAdminActive && (
                         <button
                           type="button"
                           onClick={(e) => handleDeleteEquipment(e, eq.id)}
-                          className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
-                          title="Видалити обладнання"
+                          className="p-1 text-slate-400 hover:text-rose-600 rounded-lg"
+                          title="Видалити"
                         >
                           <X className="w-4 h-4" />
                         </button>
@@ -2241,88 +1982,28 @@ export default function App() {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h2 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
-                  <PackageCheck className="w-6 h-6 text-amber-600" /> База резервного обладнання
+                  <PackageCheck className="w-6 h-6 text-amber-600" /> {t('reserve')}
                 </h2>
                 <p className="text-sm text-slate-500 mt-0.5">
-                  Складський резерв для швидкої заміни • Територія: <b>{effectiveReserveTerritory}</b>
-                  {!canManageReserve && ' • Режим перегляду'}
+                  {t('territory')}: <b>{activeTerritory}</b>
                 </p>
               </div>
-              <div className="flex items-center gap-2 flex-wrap">
-                {canManageReserve && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => setIsReserveCategoryModalOpen(true)}
-                      className="inline-flex items-center justify-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold px-3 py-2.5 rounded-xl shadow-sm transition-colors"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      Підпункт
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setNewReserveItem((prev) => ({
-                          ...prev,
-                          category:
-                            selectedReserveCategory !== 'Усі'
-                              ? selectedReserveCategory
-                              : reserveCategories[0] || 'Інше',
-                          location:
-                            effectiveReserveTerritory !== 'Усі'
-                              ? effectiveReserveTerritory
-                              : territories[0]?.id || '',
-                        }));
-                        setIsReserveModalOpen(true);
-                      }}
-                      className="inline-flex items-center justify-center gap-2 bg-amber-600 hover:bg-amber-700 text-white text-sm font-semibold px-4 py-2.5 rounded-xl shadow-sm transition-colors"
-                    >
-                      <Plus className="w-4 h-4" />
-                      Додати в резерв
-                    </button>
-                  </>
-                )}
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2 flex-wrap">
-              {['Усі', ...reserveCategories].map((cat) => {
-                const active = selectedReserveCategory === cat;
-                const count =
-                  cat === 'Усі'
-                    ? reserveList.filter(
-                        (item) =>
-                          effectiveReserveTerritory === 'Усі' ||
-                          item.location === effectiveReserveTerritory
-                      ).length
-                    : reserveList.filter(
-                        (item) =>
-                          (effectiveReserveTerritory === 'Усі' ||
-                            item.location === effectiveReserveTerritory) &&
-                          (item.category || 'Інше') === cat
-                      ).length;
-                return (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => setSelectedReserveCategory(cat)}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
-                      active
-                        ? 'bg-amber-600 text-white border-amber-600'
-                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-                    }`}
-                  >
-                    <span>{cat}</span>
-                    <span
-                      className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${
-                        active ? 'bg-amber-700 text-amber-50' : 'bg-slate-100 text-slate-600'
-                      }`}
-                    >
-                      {Number(count) || 0}
-                    </span>
-                  </button>
-                );
-              })}
+              {canManageReserve && (
+                <button
+                  onClick={() => {
+                    setNewReserveItem((prev) => ({
+                      ...prev,
+                      location:
+                        activeTerritory !== 'Усі' ? activeTerritory : territories[0]?.id || '',
+                    }));
+                    setIsReserveModalOpen(true);
+                  }}
+                  className="inline-flex items-center justify-center gap-2 bg-amber-600 hover:bg-amber-700 text-white text-sm font-semibold px-4 py-2.5 rounded-xl shadow-sm transition-colors"
+                >
+                  <Plus className="w-4 h-4" />
+                  {t('addReserveBtn')}
+                </button>
+              )}
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -2338,14 +2019,7 @@ export default function App() {
                         <h3 className="font-bold text-slate-900 text-sm">{item.name}</h3>
                         <p className="text-xs text-slate-500 mt-0.5">{item.model}</p>
                       </div>
-                      <span
-                        className={`text-xs font-bold px-2.5 py-1 rounded-full border shrink-0 ${
-                          item.quantity <= 1
-                            ? 'bg-rose-50 text-rose-700 border-rose-200'
-                            : 'bg-amber-50 text-amber-800 border-amber-200'
-                        }`}
-                      >
-                        {item.quantity <= 1 ? '⚠ ' : ''}
+                      <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 shrink-0">
                         {item.quantity} шт.
                       </span>
                     </div>
@@ -2353,10 +2027,7 @@ export default function App() {
                   </div>
 
                   <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2 flex-wrap">
-                    <div className="text-[11px] text-slate-500 flex items-center gap-2 flex-wrap">
-                      <span className="font-semibold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200/70">
-                        {item.category || 'Інше'}
-                      </span>
+                    <div className="text-[11px] text-slate-500 flex items-center gap-2">
                       <span className="inline-flex items-center gap-1">
                         <MapPin className="w-3 h-3" /> {item.location}
                       </span>
@@ -2370,7 +2041,6 @@ export default function App() {
                           type="button"
                           onClick={() => handleAdjustReserveQty(item.id, -1)}
                           className="px-2 py-1 text-xs font-bold rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100"
-                          title="Зменшити кількість"
                         >
                           −
                         </button>
@@ -2378,7 +2048,6 @@ export default function App() {
                           type="button"
                           onClick={() => handleAdjustReserveQty(item.id, 1)}
                           className="px-2 py-1 text-xs font-bold rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100"
-                          title="Збільшити кількість"
                         >
                           +
                         </button>
@@ -2398,7 +2067,7 @@ export default function App() {
               ))}
               {visibleReserve.length === 0 && (
                 <div className="md:col-span-2 bg-white rounded-2xl p-8 text-center text-sm text-slate-500 border border-slate-200">
-                  У базі резерву за обраною територією або підпунктом позицій немає.
+                  У базі резерву за обраною територією позицій немає.
                 </div>
               )}
             </div>
@@ -2409,62 +2078,34 @@ export default function App() {
           <div className="space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h2 className="text-2xl font-bold text-slate-900">Журнал заявок</h2>
+                <h2 className="text-2xl font-bold text-slate-900">{t('tickets')}</h2>
                 <p className="text-sm text-slate-500 mt-0.5">
-                  Облік дефектів та робіт ({selectedTerritory}) • Показано: <b>{visibleTickets.length}</b> з{' '}
-                  <b>{tickets.length}</b>
+                  {t('territory')}: <b>{activeTerritory}</b>
                 </p>
               </div>
-              <div className="flex items-center gap-2 flex-wrap">
-                {selectedTerritory !== 'Усі' && tickets.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setSelectedTerritory('Усі')}
-                    className="inline-flex items-center justify-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold px-3 py-2.5 rounded-xl shadow-sm transition-colors"
+              <div className="flex flex-wrap items-center gap-2">
+                {!isTerritoryLocked && (
+                  <select
+                    value={selectedTerritory}
+                    onChange={(e) => setSelectedTerritory(e.target.value)}
+                    aria-label={t('territory')}
+                    className="px-3 py-2.5 text-sm font-semibold border border-slate-200 rounded-xl bg-white text-slate-800 focus:outline-none focus:border-indigo-500 shadow-sm"
                   >
-                    Показати всі ({tickets.length})
-                  </button>
+                    <option value="Усі">{t('allTerritories')}</option>
+                    {territories.map((tr) => (
+                      <option key={tr.id} value={tr.id}>
+                        {tr.name}
+                      </option>
+                    ))}
+                  </select>
                 )}
                 <button
                   onClick={() => openCreateTicketModal()}
                   className="inline-flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold px-4 py-2.5 rounded-xl shadow-sm transition-colors"
                 >
                   <Plus className="w-4 h-4" />
-                  Створити заявку
+                  {t('createTicketBtn')}
                 </button>
-              </div>
-            </div>
-
-            {/* Пошук та фільтри заявок */}
-            <div className="bg-white p-3 rounded-2xl border border-slate-200 shadow-sm space-y-3">
-              <div className="relative">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  placeholder="Пошук за номером (TK-...), обладнанням або описом..."
-                  value={ticketSearchQuery}
-                  onChange={(e) => setTicketSearchQuery(e.target.value)}
-                  className="w-full pl-9 pr-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-                />
-              </div>
-              <div className="flex items-center gap-2 flex-wrap">
-                {['Усі', 'Нова', 'В роботі', 'Виконано', 'Мої'].map((status) => {
-                  const active = ticketStatusFilter === status;
-                  return (
-                    <button
-                      key={status}
-                      type="button"
-                      onClick={() => setTicketStatusFilter(status)}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
-                        active
-                          ? 'bg-indigo-600 text-white border-indigo-600'
-                          : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
-                      }`}
-                    >
-                      {status === 'Мої' ? 'Мої заявки' : status}
-                    </button>
-                  );
-                })}
               </div>
             </div>
 
@@ -2472,9 +2113,9 @@ export default function App() {
               {visibleTickets.map((tk) => (
                 <div
                   key={tk.id}
-                  className="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm flex flex-col md:flex-row md:items-start justify-between gap-4"
+                  className="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4"
                 >
-                  <div className="space-y-1.5 min-w-0">
+                  <div className="space-y-1">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="text-xs font-bold text-slate-400">{tk.id}</span>
                       <span className="font-bold text-slate-900 text-sm">{tk.equipmentName}</span>
@@ -2483,100 +2124,46 @@ export default function App() {
                           tk.priority
                         )}`}
                       >
-                        {tk.priority}
+                        {translatePriority(tk.priority)}
                       </span>
                       <span className="text-[11px] text-slate-500 inline-flex items-center gap-1">
-                        <MapPin className="w-3 h-3" /> {tk.location || 'Без території'}
+                        <MapPin className="w-3 h-3" /> {tk.location}
                       </span>
                     </div>
-                    <p className="text-sm text-slate-600 break-words">{tk.description}</p>
-                    <p className="text-xs text-slate-500">
-                      Створив: <b>{tk.author || 'Не вказано'}</b> • Створено: {tk.createdAt}
-                      {tk.takenBy ? (
-                        <>
-                          {' '}
-                          • Взяв на опрацювання: <b>{tk.takenBy}</b>
-                          {tk.takenAt ? ` (${tk.takenAt})` : ''}
-                        </>
-                      ) : tk.assignee ? (
-                        <>
-                          {' '}
-                          • Виконавець: <b>{tk.assignee}</b>
-                        </>
-                      ) : null}
-                      {tk.approvedBy ? ` • Підтвердив: ${tk.approvedBy}` : ''}
+                    <p className="text-sm text-slate-600">{tk.description}</p>
+                    <p className="text-xs text-slate-400">
+                      {tk.assignee} • {tk.createdAt}
+                      {tk.approvedBy ? ` • ${tk.approvedBy}` : ''}
                     </p>
-                    {tk.resolution && (
-                      <div className="mt-2 p-2.5 rounded-xl bg-emerald-50/80 border border-emerald-200/80 text-xs text-emerald-900">
-                        <b>Виконано:</b> {tk.resolution}
-                        {tk.completedBy ? (
-                          <span className="text-emerald-700">
-                            {' '}
-                            — {tk.completedBy}
-                            {tk.completedAt ? ` (${tk.completedAt})` : ''}
-                          </span>
-                        ) : null}
-                      </div>
-                    )}
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0 flex-wrap">
-                    {tk.status !== 'Виконано' && canTakeTickets && !tk.takenBy && (
-                      <button
-                        type="button"
-                        onClick={() => handleTakeTicket(tk.id)}
-                        className="inline-flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 transition-colors"
-                      >
-                        <Wrench className="w-3.5 h-3.5" /> Взяти заявку
-                      </button>
-                    )}
-                    {tk.status === 'Нова' && canApproveTicket(tk) && (
+                    {tk.status === 'Нова' && canApproveTickets && (
                       <button
                         onClick={() => handleApproveTicket(tk.id)}
                         className="inline-flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition-colors"
                       >
-                        <UserCheck className="w-3.5 h-3.5" /> Підтвердити
-                      </button>
-                    )}
-                    {(canApproveTickets || canTakeTickets) && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setCompletingTicket(tk);
-                          setCompletionReport(tk.resolution || '');
-                        }}
-                        className="inline-flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 transition-colors"
-                      >
-                        {tk.status === 'Виконано' ? 'Редагувати звіт' : 'Виконано / опис'}
+                        <UserCheck className="w-3.5 h-3.5" /> {t('approve')}
                       </button>
                     )}
                     <select
                       value={tk.status}
-                      disabled={!canApproveTickets && !canTakeTickets}
+                      disabled={!canApproveTickets}
                       onChange={(e) => handleStatusChange(tk.id, e.target.value)}
                       className={`text-xs font-semibold px-3 py-1.5 rounded-xl border focus:outline-none disabled:opacity-60 ${statusBadge(
                         tk.status
                       )}`}
                     >
-                      <option value="Нова">Нова</option>
-                      <option value="В роботі">В роботі</option>
-                      <option value="Виконано">Виконано</option>
+                      <option value="Нова">{t('statusNew')}</option>
+                      <option value="В роботі">{t('statusInWork')}</option>
+                      <option value="Виконано">{t('statusDone')}</option>
                     </select>
                   </div>
                 </div>
               ))}
               {visibleTickets.length === 0 && (
-                <div className="bg-white rounded-2xl p-8 text-center text-sm text-slate-500 border border-slate-200 space-y-2">
-                  <p>За обраною територією заявок немає.</p>
-                  {tickets.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setSelectedTerritory('Усі')}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100"
-                    >
-                      Показати всі заявки ({tickets.length})
-                    </button>
-                  )}
+                <div className="bg-white rounded-2xl p-8 text-center text-sm text-slate-500 border border-slate-200">
+                  {t('noTickets')}
                 </div>
               )}
             </div>
@@ -2587,84 +2174,38 @@ export default function App() {
           <div className="space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h2 className="text-2xl font-bold text-slate-900">База знань</h2>
+                <h2 className="text-2xl font-bold text-slate-900">{t('knowledge')}</h2>
                 <p className="text-sm text-slate-500 mt-0.5">
-                  Спільні інструкції, схеми та PDF-документи (без прив’язки до територій)
+                  Інструкції, схеми та коди помилок для швидкої діагностики
                 </p>
               </div>
               {isAdminActive && (
                 <button
-                  type="button"
-                  onClick={openCreateKnowledgeModal}
+                  onClick={() => setIsKnowledgeModalOpen(true)}
                   className="inline-flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold px-4 py-2.5 rounded-xl shadow-sm transition-colors"
                 >
                   <Plus className="w-4 h-4" />
-                  Додати статтю
+                  {t('addArticleBtn')}
                 </button>
               )}
             </div>
-
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {knowledgeBase.map((item) => (
-                <div
+                <button
                   key={item.id}
                   onClick={() => setSelectedKnowledge(item)}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      setSelectedKnowledge(item);
-                    }
-                  }}
-                  className="cursor-pointer text-left bg-white rounded-2xl p-5 border border-slate-200 hover:border-indigo-300 shadow-sm transition-colors flex flex-col justify-between gap-3"
+                  className="text-left bg-white rounded-2xl p-5 border border-slate-200 hover:border-indigo-300 shadow-sm transition-colors"
                 >
-                  <div>
-                    <div className="flex items-center justify-between gap-2 mb-2">
-                      <FileText className="w-5 h-5 text-indigo-600 shrink-0" />
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        {item.pdfName && (
-                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200">
-                            PDF
-                          </span>
-                        )}
-                        <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600">
-                          {item.category}
-                        </span>
-                      </div>
-                    </div>
-                    <h3 className="font-bold text-slate-900">{item.title}</h3>
-                    <p className="text-xs text-slate-500 mt-1">{item.desc}</p>
+                  <div className="flex items-center justify-between mb-2">
+                    <FileText className="w-5 h-5 text-indigo-600" />
+                    <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600">
+                      {item.category}
+                    </span>
                   </div>
-
-                  {isAdminActive && (
-                    <div
-                      className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => openEditKnowledgeModal(item)}
-                        className="px-2.5 py-1 text-xs font-semibold rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200"
-                      >
-                        Редагувати
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteKnowledge(item.id)}
-                        className="px-2.5 py-1 text-xs font-semibold rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200"
-                      >
-                        Видалити
-                      </button>
-                    </div>
-                  )}
-                </div>
+                  <h3 className="font-bold text-slate-900">{item.title}</h3>
+                  <p className="text-xs text-slate-500 mt-1">{item.desc}</p>
+                </button>
               ))}
-              {knowledgeBase.length === 0 && (
-                <div className="md:col-span-2 bg-white rounded-2xl p-8 text-center text-sm text-slate-500 border border-slate-200">
-                  У базі знань ще немає статей.
-                </div>
-              )}
             </div>
           </div>
         )}
@@ -2710,7 +2251,7 @@ export default function App() {
             <div className="p-5 space-y-5 overflow-y-auto">
               <div>
                 <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">
-                  Основні параметри
+                  Параметри
                 </h4>
                 <div className="bg-slate-50 rounded-xl p-3 space-y-2 border border-slate-100">
                   {selectedEquipment.params.map((p, idx) => (
@@ -2736,23 +2277,14 @@ export default function App() {
                   ))}
                 </div>
               </div>
-              <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200">
-                <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 bg-white border border-slate-300 rounded-lg flex items-center justify-center">
-                    <QrCode className="w-8 h-8 text-slate-800" />
-                  </div>
-                  <div className="text-xs">
-                    <p className="font-bold text-slate-800">QR-мітка обладнання</p>
-                    <p className="text-slate-500">ID: {selectedEquipment.invNumber}</p>
-                  </div>
+              <div className="flex items-center gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200">
+                <div className="w-12 h-12 bg-white border border-slate-300 rounded-lg flex items-center justify-center">
+                  <QrCode className="w-8 h-8 text-slate-800" />
                 </div>
-                <button
-                  type="button"
-                  onClick={() => handlePrintQrLabel(selectedEquipment)}
-                  className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-white border border-slate-200 text-slate-700 hover:bg-slate-100"
-                >
-                  Друк QR
-                </button>
+                <div className="text-xs">
+                  <p className="font-bold text-slate-800">QR-мітка обладнання</p>
+                  <p className="text-slate-500">ID: {selectedEquipment.invNumber}</p>
+                </div>
               </div>
             </div>
             <div className="p-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
@@ -2760,7 +2292,7 @@ export default function App() {
                 onClick={() => setSelectedEquipment(null)}
                 className="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-200/70 rounded-xl"
               >
-                Закрити
+                {t('close')}
               </button>
               <button
                 onClick={() => {
@@ -2770,7 +2302,7 @@ export default function App() {
                 }}
                 className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-sm"
               >
-                <Wrench className="w-4 h-4" /> Створити заявку
+                <Wrench className="w-4 h-4" /> {t('createTicketBtn')}
               </button>
             </div>
           </div>
@@ -2785,13 +2317,10 @@ export default function App() {
             className="bg-white rounded-2xl max-w-md w-full shadow-xl border border-slate-200 overflow-hidden"
           >
             <div className="p-5 border-b border-slate-100 flex items-center justify-between">
-              <h3 className="font-bold text-slate-900">Нова заявка на ремонт / ТО</h3>
+              <h3 className="font-bold text-slate-900">{t('newTicketBtn')}</h3>
               <button
                 type="button"
-                onClick={() => {
-                  setTicketFormError('');
-                  setIsModalOpen(false);
-                }}
+                onClick={() => setIsModalOpen(false)}
                 className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500"
               >
                 <X className="w-5 h-5" />
@@ -2799,66 +2328,66 @@ export default function App() {
             </div>
             <div className="p-5 space-y-4">
               {ticketFormError && (
-                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-700">
+                <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700">
                   {ticketFormError}
                 </div>
               )}
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  Обладнання *
+                  {t('equipment')}
                 </label>
                 <input
                   type="text"
-                  required
-                  list="equipment-suggestions"
-                  placeholder="Наприклад: Насос Н-3 або Щит освітлення №2"
+                  list="mavp-equipment-datalist"
+                  placeholder="Оберіть або введіть назву обладнання..."
                   value={newTicket.equipmentName}
                   onChange={(e) => {
-                    setTicketFormError('');
-                    setNewTicket({
-                      ...newTicket,
-                      equipmentId: '',
-                      equipmentName: e.target.value,
-                    });
+                    const val = e.target.value;
+                    const found = equipmentList.find(
+                      (item) => item.name.toLowerCase() === val.trim().toLowerCase()
+                    );
+                    setNewTicket((prev) => ({
+                      ...prev,
+                      equipmentName: val,
+                      equipmentId: found ? found.id : '',
+                      type: found ? found.type : prev.type,
+                      location: isTerritoryLocked
+                        ? lockedTerritory
+                        : found
+                        ? found.location
+                        : prev.location,
+                    }));
                   }}
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white"
                 />
-                <datalist id="equipment-suggestions">
-                  {equipmentList.map((eq) => (
-                    <option key={eq.id} value={eq.name} />
-                  ))}
+                <datalist id="mavp-equipment-datalist">
+                  {equipmentList
+                    .filter(
+                      (item) =>
+                        !isTerritoryLocked ||
+                        normalizeTerritory(item.location) === normalizeTerritory(lockedTerritory)
+                    )
+                    .map((item) => (
+                      <option key={item.id} value={item.name} />
+                    ))}
                 </datalist>
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">
-                    Територія
-                  </label>
-                  <select
-                    value={newTicket.location}
-                    onChange={(e) => setNewTicket({ ...newTicket, location: e.target.value })}
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white"
-                  >
-                    {territories.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">
-                    Напрям
-                  </label>
-                  <select
-                    value={newTicket.type}
-                    onChange={(e) => setNewTicket({ ...newTicket, type: e.target.value })}
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white"
-                  >
-                    <option value="Електрочастина">Електрочастина</option>
-                    <option value="КВПіА">КВПіА</option>
-                  </select>
-                </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  {t('territory')}
+                </label>
+                <select
+                  value={newTicket.location}
+                  disabled={isTerritoryLocked}
+                  onChange={(e) => setNewTicket({ ...newTicket, location: e.target.value })}
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white disabled:bg-slate-100"
+                >
+                  {visibleTerritories.map((tr) => (
+                    <option key={tr.id} value={tr.id}>
+                      {tr.name}
+                    </option>
+                  ))}
+                </select>
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">
@@ -2883,18 +2412,21 @@ export default function App() {
                     onChange={(e) => setNewTicket({ ...newTicket, priority: e.target.value })}
                     className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white"
                   >
-                    <option value="Низький">Низький</option>
-                    <option value="Середній">Середній</option>
-                    <option value="Високий">Високий</option>
+                    <option value="Низький">{t('prioLow')}</option>
+                    <option value="Середній">{t('prioMedium')}</option>
+                    <option value="Високий">{t('prioHigh')}</option>
                   </select>
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-600 mb-1">
-                    Заявник (акаунт)
+                    Виконавець
                   </label>
-                  <div className="px-3 py-2 text-sm border border-slate-200 rounded-xl bg-slate-50 text-slate-700 font-medium truncate">
-                    {currentUser.name}
-                  </div>
+                  <input
+                    type="text"
+                    value={newTicket.assignee}
+                    onChange={(e) => setNewTicket({ ...newTicket, assignee: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
+                  />
                 </div>
               </div>
             </div>
@@ -2904,20 +2436,20 @@ export default function App() {
                 onClick={() => setIsModalOpen(false)}
                 className="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-200/70 rounded-xl"
               >
-                Скасувати
+                {t('cancel')}
               </button>
               <button
                 type="submit"
                 className="px-4 py-2 text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-sm"
               >
-                Створити заявку
+                {t('save')}
               </button>
             </div>
           </form>
         </div>
       )}
 
-      {/* Модалка створення нової території */}
+      {/* Модалка нової території */}
       {isTerritoryModalOpen && isAdminActive && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
           <form
@@ -2981,13 +2513,13 @@ export default function App() {
                 onClick={() => setIsTerritoryModalOpen(false)}
                 className="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-200/70 rounded-xl"
               >
-                Скасувати
+                {t('cancel')}
               </button>
               <button
                 type="submit"
                 className="px-4 py-2 text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-sm"
               >
-                Додати територію
+                {t('save')}
               </button>
             </div>
           </form>
@@ -3035,8 +2567,8 @@ export default function App() {
                     onChange={(e) => setNewEquipment({ ...newEquipment, type: e.target.value })}
                     className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white"
                   >
-                    <option value="Електрочастина">Електрочастина</option>
-                    <option value="КВПіА">КВПіА</option>
+                    <option value="Електрочастина">{t('electro')}</option>
+                    <option value="КВПіА">{t('kvp')}</option>
                   </select>
                 </div>
                 <div>
@@ -3056,16 +2588,16 @@ export default function App() {
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  Територія
+                  {t('territory')}
                 </label>
                 <select
                   value={newEquipment.location}
                   onChange={(e) => setNewEquipment({ ...newEquipment, location: e.target.value })}
                   className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white"
                 >
-                  {territories.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name}
+                  {territories.map((tr) => (
+                    <option key={tr.id} value={tr.id}>
+                      {tr.name}
                     </option>
                   ))}
                 </select>
@@ -3090,8 +2622,8 @@ export default function App() {
                     onChange={(e) => setNewEquipment({ ...newEquipment, status: e.target.value })}
                     className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white"
                   >
-                    <option value="В роботі">В роботі</option>
-                    <option value="Потребує уваги">Потребує уваги</option>
+                    <option value="В роботі">{t('inWork')}</option>
+                    <option value="Потребує уваги">{t('needsAttention')}</option>
                   </select>
                 </div>
               </div>
@@ -3102,50 +2634,118 @@ export default function App() {
                 onClick={() => setIsEquipmentModalOpen(false)}
                 className="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-200/70 rounded-xl"
               >
-                Скасувати
+                {t('cancel')}
               </button>
               <button
                 type="submit"
                 className="px-4 py-2 text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-sm"
               >
-                Додати в реєстр
+                {t('save')}
               </button>
             </div>
           </form>
         </div>
       )}
 
-      {/* Модалка створення нового підпункту резерву */}
-      {isReserveCategoryModalOpen && isAdminActive && (
+      {/* Модалка статті бази знань */}
+      {selectedKnowledge && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <form
-            onSubmit={handleCreateReserveCategory}
-            className="bg-white rounded-2xl max-w-sm w-full shadow-xl border border-slate-200 overflow-hidden"
-          >
-            <div className="p-5 border-b border-slate-100 flex items-center justify-between">
-              <h3 className="font-bold text-slate-900 flex items-center gap-2">
-                <PackageCheck className="w-5 h-5 text-amber-600" /> Новий підпункт резерву
-              </h3>
+          <div className="bg-white rounded-2xl max-w-lg w-full shadow-xl border border-slate-200 overflow-hidden">
+            <div className="p-5 border-b border-slate-100 flex items-start justify-between gap-2">
+              <div>
+                <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600">
+                  {selectedKnowledge.category}
+                </span>
+                <h3 className="text-lg font-bold text-slate-900 mt-1.5">{selectedKnowledge.title}</h3>
+              </div>
               <button
                 type="button"
-                onClick={() => setIsReserveCategoryModalOpen(false)}
+                onClick={() => setSelectedKnowledge(null)}
                 className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <div className="p-5 space-y-3">
+            <div className="p-5 space-y-3 text-sm text-slate-700">
+              <p className="font-medium text-slate-900">{selectedKnowledge.desc}</p>
+              <p className="whitespace-pre-line text-slate-600 leading-relaxed">
+                {selectedKnowledge.content ||
+                  'Детальна інструкція буде додана в наступному оновленні.'}
+              </p>
+            </div>
+            <div className="p-4 bg-slate-50 border-t border-slate-100 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setSelectedKnowledge(null)}
+                className="px-4 py-2 text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl"
+              >
+                {t('close')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Модалка додавання статті в базу знань */}
+      {isKnowledgeModalOpen && isAdminActive && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <form
+            onSubmit={handleCreateKnowledge}
+            className="bg-white rounded-2xl max-w-md w-full shadow-xl border border-slate-200 overflow-hidden"
+          >
+            <div className="p-5 border-b border-slate-100 flex items-center justify-between">
+              <h3 className="font-bold text-slate-900 flex items-center gap-2">
+                <BookOpen className="w-5 h-5 text-indigo-600" /> Нова стаття бази знань
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsKnowledgeModalOpen(false)}
+                className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-5 space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  Назва підпункту *
-                </label>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Назва *</label>
                 <input
                   type="text"
                   required
-                  autoFocus
-                  placeholder="Наприклад: Контролери, Модулі, Давачі, Блоки живлення"
-                  value={newReserveCategoryName}
-                  onChange={(e) => setNewReserveCategoryName(e.target.value)}
+                  value={newKnowledge.title}
+                  onChange={(e) => setNewKnowledge({ ...newKnowledge, title: e.target.value })}
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Категорія</label>
+                <select
+                  value={newKnowledge.category}
+                  onChange={(e) => setNewKnowledge({ ...newKnowledge, category: e.target.value })}
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white"
+                >
+                  <option value="Електрочастина">{t('electro')}</option>
+                  <option value="КВПіА">{t('kvp')}</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Короткий опис
+                </label>
+                <input
+                  type="text"
+                  value={newKnowledge.desc}
+                  onChange={(e) => setNewKnowledge({ ...newKnowledge, desc: e.target.value })}
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Текст інструкції
+                </label>
+                <textarea
+                  rows={4}
+                  value={newKnowledge.content}
+                  onChange={(e) => setNewKnowledge({ ...newKnowledge, content: e.target.value })}
                   className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
                 />
               </div>
@@ -3153,16 +2753,16 @@ export default function App() {
             <div className="p-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => setIsReserveCategoryModalOpen(false)}
+                onClick={() => setIsKnowledgeModalOpen(false)}
                 className="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-200/70 rounded-xl"
               >
-                Скасувати
+                {t('cancel')}
               </button>
               <button
                 type="submit"
-                className="px-4 py-2 text-sm font-semibold bg-amber-600 hover:bg-amber-700 text-white rounded-xl shadow-sm"
+                className="px-4 py-2 text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-sm"
               >
-                Створити
+                {t('save')}
               </button>
             </div>
           </form>
@@ -3196,7 +2796,6 @@ export default function App() {
                 <input
                   type="text"
                   required
-                  placeholder="Наприклад: Автоматичний вимикач 3×63А"
                   value={newReserveItem.name}
                   onChange={(e) => setNewReserveItem({ ...newReserveItem, name: e.target.value })}
                   className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
@@ -3204,32 +2803,16 @@ export default function App() {
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">Підпункт</label>
-                  <select
-                    value={newReserveItem.category}
-                    onChange={(e) => setNewReserveItem({ ...newReserveItem, category: e.target.value })}
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white"
-                  >
-                    {reserveCategories.map((cat) => (
-                      <option key={cat} value={cat}>
-                        {cat}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
                   <label className="block text-xs font-semibold text-slate-600 mb-1">Напрям</label>
                   <select
                     value={newReserveItem.type}
                     onChange={(e) => setNewReserveItem({ ...newReserveItem, type: e.target.value })}
                     className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white"
                   >
-                    <option value="Електрочастина">Електрочастина</option>
-                    <option value="КВПіА">КВПіА</option>
+                    <option value="Електрочастина">{t('electro')}</option>
+                    <option value="КВПіА">{t('kvp')}</option>
                   </select>
                 </div>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-600 mb-1">
                     Кількість (шт.) *
@@ -3245,9 +2828,11 @@ export default function App() {
                     className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
                   />
                 </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-600 mb-1">
-                    Територія
+                    {t('territory')}
                   </label>
                   <select
                     value={newReserveItem.location}
@@ -3256,61 +2841,50 @@ export default function App() {
                     }
                     className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white"
                   >
-                    {territories.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.name}
+                    {territories.map((tr) => (
+                      <option key={tr.id} value={tr.id}>
+                        {tr.name}
                       </option>
                     ))}
                   </select>
                 </div>
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">Стан</label>
-                <select
-                  value={newReserveItem.condition}
-                  onChange={(e) =>
-                    setNewReserveItem({ ...newReserveItem, condition: e.target.value })
-                  }
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white"
-                >
-                  <option value="Новий">Новий</option>
-                  <option value="Перевірений">Перевірений</option>
-                  <option value="Після ремонту">Після ремонту</option>
-                </select>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">Стан</label>
+                  <select
+                    value={newReserveItem.condition}
+                    onChange={(e) =>
+                      setNewReserveItem({ ...newReserveItem, condition: e.target.value })
+                    }
+                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white"
+                  >
+                    <option value="Новий">Новий</option>
+                    <option value="Перевірений">Перевірений</option>
+                    <option value="Після ремонту">Після ремонту</option>
+                  </select>
+                </div>
               </div>
               <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">Модель</label>
-                  <input
-                    type="text"
-                    placeholder="Модель..."
-                    value={newReserveItem.model}
-                    onChange={(e) =>
-                      setNewReserveItem({ ...newReserveItem, model: e.target.value })
-                    }
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">
-                    Інвентарний код
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="РЗ-ЕЛ-12"
-                    value={newReserveItem.invNumber}
-                    onChange={(e) =>
-                      setNewReserveItem({ ...newReserveItem, invNumber: e.target.value })
-                    }
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
-                  />
-                </div>
+                <input
+                  type="text"
+                  placeholder="Модель..."
+                  value={newReserveItem.model}
+                  onChange={(e) => setNewReserveItem({ ...newReserveItem, model: e.target.value })}
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
+                />
+                <input
+                  type="text"
+                  placeholder="РЗ-ЕЛ-12"
+                  value={newReserveItem.invNumber}
+                  onChange={(e) =>
+                    setNewReserveItem({ ...newReserveItem, invNumber: e.target.value })
+                  }
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
+                />
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">Примітка</label>
                 <input
                   type="text"
-                  placeholder="Де лежить або під який вузол..."
                   value={newReserveItem.notes}
                   onChange={(e) => setNewReserveItem({ ...newReserveItem, notes: e.target.value })}
                   className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
@@ -3323,292 +2897,13 @@ export default function App() {
                 onClick={() => setIsReserveModalOpen(false)}
                 className="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-200/70 rounded-xl"
               >
-                Скасувати
+                {t('cancel')}
               </button>
               <button
                 type="submit"
                 className="px-4 py-2 text-sm font-semibold bg-amber-600 hover:bg-amber-700 text-white rounded-xl shadow-sm"
               >
-                Зберегти в резерв
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {/* Модалка статті бази знань */}
-      {selectedKnowledge && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-3xl w-full shadow-xl border border-slate-200 overflow-hidden max-h-[90vh] flex flex-col">
-            <div className="p-5 border-b border-slate-100 flex items-start justify-between gap-2">
-              <div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600">
-                    {selectedKnowledge.category}
-                  </span>
-                  {selectedKnowledge.pdfName && (
-                    <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200">
-                      PDF: {selectedKnowledge.pdfName}
-                    </span>
-                  )}
-                </div>
-                <h3 className="text-lg font-bold text-slate-900 mt-1.5">{selectedKnowledge.title}</h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedKnowledge(null)}
-                className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="p-5 space-y-4 text-sm text-slate-700 overflow-y-auto">
-              <p className="font-medium text-slate-900">{selectedKnowledge.desc}</p>
-              {selectedKnowledge.content && (
-                <p className="whitespace-pre-line text-slate-600 leading-relaxed">
-                  {selectedKnowledge.content}
-                </p>
-              )}
-              {selectedKnowledge.pdfDataUrl ? (
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-slate-600">
-                      Прикріплений PDF-документ
-                    </span>
-                    <a
-                      href={selectedKnowledge.pdfDataUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-xs font-semibold text-indigo-600 hover:underline"
-                    >
-                      Відкрити PDF у новій вкладці
-                    </a>
-                  </div>
-                  <iframe
-                    src={selectedKnowledge.pdfDataUrl}
-                    title={selectedKnowledge.pdfName || selectedKnowledge.title}
-                    className="w-full h-96 rounded-xl border border-slate-200 bg-slate-50"
-                  />
-                </div>
-              ) : (
-                !selectedKnowledge.content && (
-                  <p className="text-slate-500">
-                    Детальна інструкція або PDF-файл ще не додані.
-                  </p>
-                )
-              )}
-            </div>
-            <div className="p-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
-              {isAdminActive && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => openEditKnowledgeModal(selectedKnowledge)}
-                    className="px-4 py-2 text-sm font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-xl"
-                  >
-                    Редагувати
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteKnowledge(selectedKnowledge.id)}
-                    className="mr-auto px-4 py-2 text-sm font-semibold text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-xl"
-                  >
-                    Видалити
-                  </button>
-                </>
-              )}
-              <button
-                type="button"
-                onClick={() => setSelectedKnowledge(null)}
-                className="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-200/70 rounded-xl"
-              >
-                Закрити
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Модалка створення / редагування статті в базі знань (тільки Admin) */}
-      {isKnowledgeModalOpen && isAdminActive && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <form
-            onSubmit={handleSaveKnowledge}
-            className="bg-white rounded-2xl max-w-lg w-full shadow-xl border border-slate-200 overflow-hidden max-h-[90vh] flex flex-col"
-          >
-            <div className="p-5 border-b border-slate-100 flex items-center justify-between">
-              <h3 className="font-bold text-slate-900 flex items-center gap-2">
-                <BookOpen className="w-5 h-5 text-indigo-600" />
-                {editingKnowledgeId ? 'Редагування статті бази знань' : 'Нова стаття бази знань'}
-              </h3>
-              <button
-                type="button"
-                onClick={() => {
-                  setIsKnowledgeModalOpen(false);
-                  setEditingKnowledgeId(null);
-                  setKnowledgeError('');
-                }}
-                className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="p-5 space-y-4 overflow-y-auto">
-              {knowledgeError && (
-                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-700">
-                  {knowledgeError}
-                </div>
-              )}
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">Назва *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="Наприклад: Перевірка АВР 0.4 кВ"
-                  value={newKnowledge.title}
-                  onChange={(e) => setNewKnowledge({ ...newKnowledge, title: e.target.value })}
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">Категорія</label>
-                <select
-                  value={newKnowledge.category}
-                  onChange={(e) => setNewKnowledge({ ...newKnowledge, category: e.target.value })}
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white"
-                >
-                  <option value="Електрочастина">Електрочастина</option>
-                  <option value="КВПіА">КВПіА</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  Короткий опис
-                </label>
-                <input
-                  type="text"
-                  placeholder="Коротко про що стаття..."
-                  value={newKnowledge.desc}
-                  onChange={(e) => setNewKnowledge({ ...newKnowledge, desc: e.target.value })}
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  Текст інструкції
-                </label>
-                <textarea
-                  rows={4}
-                  placeholder="Кроки діагностики, параметри, посилання..."
-                  value={newKnowledge.content}
-                  onChange={(e) => setNewKnowledge({ ...newKnowledge, content: e.target.value })}
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  Прикріпити PDF-файл (необов’язково, до 10 МБ)
-                </label>
-                <input
-                  type="file"
-                  accept="application/pdf,.pdf"
-                  onChange={handleKnowledgePdfChange}
-                  className="w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100"
-                />
-                {newKnowledge.pdfName && (
-                  <p className="text-[11px] text-emerald-700 mt-1">
-                    Прикріплено: <b>{newKnowledge.pdfName}</b>
-                  </p>
-                )}
-              </div>
-            </div>
-            <div className="p-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setIsKnowledgeModalOpen(false);
-                  setEditingKnowledgeId(null);
-                  setKnowledgeError('');
-                }}
-                className="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-200/70 rounded-xl"
-              >
-                Скасувати
-              </button>
-              <button
-                type="submit"
-                className="px-4 py-2 text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-sm"
-              >
-                {editingKnowledgeId ? 'Зберегти зміни' : 'Зберегти статтю'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {/* Модалка опису виконаних робіт */}
-      {completingTicket && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <form
-            onSubmit={handleConfirmCompleteTicket}
-            className="bg-white rounded-2xl max-w-md w-full shadow-xl border border-slate-200 overflow-hidden"
-          >
-            <div className="p-5 border-b border-slate-100 flex items-center justify-between">
-              <div>
-                <h3 className="font-bold text-slate-900">Завершення заявки {completingTicket.id}</h3>
-                <p className="text-xs text-slate-500 mt-0.5">{completingTicket.equipmentName}</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setCompletingTicket(null);
-                  setCompletionReport('');
-                }}
-                className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="p-5 space-y-3">
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 space-y-1">
-                <p>
-                  <b className="text-slate-800">Створив:</b> {completingTicket.author || 'Не вказано'}
-                </p>
-                <p>
-                  <b className="text-slate-800">Взяв на опрацювання:</b>{' '}
-                  {completingTicket.takenBy || currentUser?.name || 'Не вказано'}
-                </p>
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Опишіть, що було виконано *
-                </label>
-                <textarea
-                  required
-                  autoFocus
-                  rows={4}
-                  placeholder="Наприклад: замінено вентилятор охолодження, протягнуто клеми, перевірено роботу під навантаженням..."
-                  value={completionReport}
-                  onChange={(e) => setCompletionReport(e.target.value)}
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
-                />
-              </div>
-            </div>
-            <div className="p-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setCompletingTicket(null);
-                  setCompletionReport('');
-                }}
-                className="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-200/70 rounded-xl"
-              >
-                Скасувати
-              </button>
-              <button
-                type="submit"
-                className="px-4 py-2 text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl shadow-sm"
-              >
-                Підтвердити виконання
+                {t('save')}
               </button>
             </div>
           </form>
@@ -3626,11 +2921,11 @@ export default function App() {
               <h3 className="font-bold text-slate-900 flex items-center gap-2">
                 {isAddUserOpen ? (
                   <>
-                    <UserPlus className="w-5 h-5 text-amber-600" /> Новий користувач (Адмін)
+                    <UserPlus className="w-5 h-5 text-amber-600" /> {t('addUserBtn')}
                   </>
                 ) : (
                   <>
-                    <Lock className="w-5 h-5 text-indigo-600" /> Авторизація в M&AVP
+                    <Lock className="w-5 h-5 text-indigo-600" /> {t('loginBtn')}
                   </>
                 )}
               </h3>
@@ -3663,7 +2958,7 @@ export default function App() {
               {isAdminActive && (
                 <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-amber-50/70 border border-amber-200/80">
                   <span className="text-[11px] font-semibold text-amber-900">
-                    Керування акаунтами ({users.length})
+                    Акаунти ({users.length})
                   </span>
                   <button
                     type="button"
@@ -3676,7 +2971,7 @@ export default function App() {
                     className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white"
                   >
                     <UserPlus className="w-3.5 h-3.5" />
-                    {isAddUserOpen ? 'До входу' : 'Додати користувача'}
+                    {isAddUserOpen ? t('loginShort') : t('addUserBtn')}
                   </button>
                 </div>
               )}
@@ -3696,13 +2991,16 @@ export default function App() {
                               type="text"
                               value={editUserName}
                               onChange={(e) => setEditUserName(e.target.value)}
-                              placeholder="ПІБ та посада"
                               className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg bg-white"
                             />
                             <div className="grid grid-cols-2 gap-2">
                               <select
                                 value={editUserRole}
-                                onChange={(e) => setEditUserRole(e.target.value)}
+                                onChange={(e) => {
+                                  const nextRole = e.target.value;
+                                  setEditUserRole(nextRole);
+                                  if (nextRole === 'admin') setEditUserTerritory('Усі');
+                                }}
                                 className="px-2 py-1.5 text-xs border border-slate-200 rounded-lg bg-white"
                               >
                                 <option value="requester">Заявник</option>
@@ -3715,36 +3013,36 @@ export default function App() {
                                 minLength={4}
                                 value={editUserPin}
                                 onChange={(e) => setEditUserPin(e.target.value)}
-                                placeholder="PIN (мін. 4)"
                                 className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg bg-white"
                               />
                             </div>
-                            <select
-                              value={editUserTerritory}
-                              onChange={(e) => setEditUserTerritory(e.target.value)}
-                              className="w-full px-2 py-1.5 text-xs border border-slate-200 rounded-lg bg-white"
-                            >
-                              <option value="Усі">Усі території</option>
-                              {territories.map((t) => (
-                                <option key={t.id} value={t.id}>
-                                  {t.name}
-                                </option>
-                              ))}
-                            </select>
+                            {editUserRole !== 'admin' && (
+                              <select
+                                value={editUserTerritory}
+                                onChange={(e) => setEditUserTerritory(e.target.value)}
+                                className="w-full px-2 py-1.5 text-xs border border-slate-200 rounded-lg bg-white"
+                              >
+                                {territories.map((tr) => (
+                                  <option key={tr.id} value={tr.id}>
+                                    {tr.name}
+                                  </option>
+                                ))}
+                              </select>
+                            )}
                             <div className="flex justify-end gap-1.5">
                               <button
                                 type="button"
                                 onClick={() => setEditingUserId(null)}
                                 className="px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-200/70 rounded-lg"
                               >
-                                Скасувати
+                                {t('cancel')}
                               </button>
                               <button
                                 type="button"
                                 onClick={handleSaveEditUser}
                                 className="px-2.5 py-1 text-[11px] font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg"
                               >
-                                Зберегти
+                                {t('save')}
                               </button>
                             </div>
                           </div>
@@ -3753,7 +3051,7 @@ export default function App() {
                             <div className="min-w-0">
                               <p className="text-xs font-bold text-slate-800 truncate">{u.name}</p>
                               <p className="text-[11px] text-slate-500">
-                                {u.roleLabel} • Територія: <b>{u.territory || 'Усі'}</b> • PIN:{' '}
+                                {u.role === 'admin' ? t('allTerritories') : u.territory} • PIN:{' '}
                                 <code>{u.pin}</code>
                               </p>
                             </div>
@@ -3763,13 +3061,12 @@ export default function App() {
                                 onClick={() => handleStartEditUser(u)}
                                 className="px-2 py-1 text-[11px] font-semibold rounded-lg bg-white border border-slate-200 text-slate-700 hover:bg-slate-100"
                               >
-                                Змінити
+                                {t('changeUser')}
                               </button>
                               <button
                                 type="button"
                                 onClick={() => handleDeleteUser(u.id)}
                                 className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
-                                title="Видалити користувача"
                               >
                                 <X className="w-3.5 h-3.5" />
                               </button>
@@ -3791,7 +3088,6 @@ export default function App() {
                     <input
                       type="text"
                       required
-                      placeholder="Наприклад: Сидоренко П. (Електромонтер)"
                       value={newUserName}
                       onChange={(e) => setNewUserName(e.target.value)}
                       className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
@@ -3803,41 +3099,47 @@ export default function App() {
                     </label>
                     <select
                       value={newUserRole}
-                      onChange={(e) => setNewUserRole(e.target.value)}
+                      onChange={(e) => {
+                        const nextRole = e.target.value;
+                        setNewUserRole(nextRole);
+                        if (nextRole === 'admin') setNewUserTerritory('Усі');
+                        else if (newUserTerritory === 'Усі')
+                          setNewUserTerritory(territories[0]?.id || 'Цех №1');
+                      }}
                       className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white"
                     >
-                      <option value="requester">Заявник (подача заявок)</option>
-                      <option value="engineer">Інженер (заявки, база знань, резерв)</option>
-                      <option value="electrician">Електромонтер (заявки, база знань, резерв)</option>
-                      <option value="admin">Адміністратор / Підтверджувач</option>
+                      <option value="requester">Заявник</option>
+                      <option value="engineer">Інженер</option>
+                      <option value="electrician">Електромонтер</option>
+                      <option value="admin">Адміністратор</option>
                     </select>
                   </div>
+                  {newUserRole !== 'admin' && (
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-600 mb-1">
+                        {t('territory')} *
+                      </label>
+                      <select
+                        value={newUserTerritory}
+                        onChange={(e) => setNewUserTerritory(e.target.value)}
+                        className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white"
+                      >
+                        {territories.map((tr) => (
+                          <option key={tr.id} value={tr.id}>
+                            {tr.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
                   <div>
                     <label className="block text-xs font-semibold text-slate-600 mb-1">
-                      Прив’язка до території
-                    </label>
-                    <select
-                      value={newUserTerritory}
-                      onChange={(e) => setNewUserTerritory(e.target.value)}
-                      className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white"
-                    >
-                      <option value="Усі">Усі території</option>
-                      {territories.map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {t.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">
-                      PIN-код доступу (мін. 4 символи) *
+                      PIN-код (мін. 4 символи) *
                     </label>
                     <input
                       type="text"
                       required
                       minLength={4}
-                      placeholder="Наприклад: 2468"
                       value={newUserPin}
                       onChange={(e) => setNewUserPin(e.target.value)}
                       className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
@@ -3848,7 +3150,7 @@ export default function App() {
                 <>
                   <div>
                     <label className="block text-xs font-semibold text-slate-600 mb-1">
-                      Оберіть обліковий запис
+                      {t('selectAccount')}
                     </label>
                     <select
                       value={authUserId}
@@ -3860,27 +3162,22 @@ export default function App() {
                     >
                       {users.map((u) => (
                         <option key={u.id} value={u.id}>
-                          {u.name} — {u.roleLabel}
+                          {u.name} — {u.role === 'admin' ? t('allTerritories') : u.territory}
                         </option>
                       ))}
                     </select>
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-slate-600 mb-1">
-                      PIN-код доступу *
+                      {t('pinLabel')}
                     </label>
                     <input
                       type="password"
                       required
-                      placeholder="Введіть PIN (наприклад: 1234 або 0000)"
                       value={authPin}
                       onChange={(e) => setAuthPin(e.target.value)}
                       className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
                     />
-                    <p className="text-[11px] text-slate-400 mt-1.5">
-                      Демо-PIN: <b>Адмін</b> <code>1234</code>, <b>Інженер</b> <code>2222</code>,{' '}
-                      <b>Електромонтер</b> <code>3333</code>, <b>Заявник</b> <code>0000</code>.
-                    </p>
                   </div>
                 </>
               )}
@@ -3897,21 +3194,13 @@ export default function App() {
                 }}
                 className="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-200/70 rounded-xl"
               >
-                Скасувати
+                {t('cancel')}
               </button>
               <button
                 type="submit"
                 className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-sm"
               >
-                {isAddUserOpen ? (
-                  <>
-                    <UserPlus className="w-4 h-4" /> Зберегти користувача
-                  </>
-                ) : (
-                  <>
-                    <LogIn className="w-4 h-4" /> Увійти
-                  </>
-                )}
+                {isAddUserOpen ? t('save') : t('loginShort')}
               </button>
             </div>
           </form>
