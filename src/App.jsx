@@ -1577,6 +1577,40 @@ export default function App() {
             </button>
           </div>
         </div>
+
+        {currentUser.role === 'admin' && (
+          <div className="flex items-center gap-2 pt-0.5">
+            <button
+              type="button"
+              onClick={() => setIsAdmin((prev) => !prev)}
+              className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1 ${
+                isAdmin
+                  ? 'bg-amber-50 text-amber-800 border-amber-200'
+                  : 'bg-slate-50 text-slate-600 border-slate-200'
+              }`}
+            >
+              {isAdmin ? <ShieldCheck className="w-3.5 h-3.5" /> : <Shield className="w-3.5 h-3.5" />}
+              {isAdmin ? 'Admin ON' : 'Admin OFF'}
+            </button>
+            <button
+              type="button"
+              onClick={handleExportJson}
+              className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              <Download className="w-3.5 h-3.5" /> {t('exportJson')}
+            </button>
+            <label className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer">
+              <Upload className="w-3.5 h-3.5" /> {t('importJson')}
+              <input
+                type="file"
+                accept="application/json"
+                onChange={handleImportJson}
+                className="hidden"
+              />
+            </label>
+          </div>
+        )}
+
         <div className="flex items-center gap-2">
           <MapPin className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
           {isTerritoryLocked ? (
@@ -1718,15 +1752,20 @@ export default function App() {
 
             {isAdminActive && activityLog.length > 0 && (
               <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-                <div className="p-4 border-b border-slate-100 flex items-center gap-2">
-                  <History className="w-4 h-4 text-slate-500" />
-                  <h3 className="font-bold text-slate-900 text-sm">{t('activityLog')}</h3>
+                <div className="p-4 border-b border-slate-100 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <History className="w-4 h-4 text-slate-500" />
+                    <h3 className="font-bold text-slate-900 text-sm">{t('activityLog')}</h3>
+                  </div>
+                  <span className="text-[11px] text-slate-400">
+                    {activityLog.length}
+                  </span>
                 </div>
-                <div className="divide-y divide-slate-100 max-h-56 overflow-y-auto">
-                  {activityLog.slice(0, 12).map((entry) => (
+                <div className="divide-y divide-slate-100 max-h-72 overflow-y-auto">
+                  {activityLog.map((entry) => (
                     <div
                       key={entry.id}
-                      className="px-4 py-2.5 text-xs flex items-center justify-between gap-3"
+                      className="px-4 py-2.5 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-3"
                     >
                       <span className="text-slate-700">
                         <b>{entry.actor}</b>: {entry.text}
