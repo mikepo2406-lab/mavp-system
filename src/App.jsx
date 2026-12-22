@@ -435,6 +435,7 @@ export default function App() {
 
   // Модальне вікно нової заявки
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [ticketFormError, setTicketFormError] = useState('');
   const [newTicket, setNewTicket] = useState({
     equipmentId: '',
     equipmentName: '',
@@ -831,8 +832,12 @@ export default function App() {
   }, [equipmentList, selectedTerritory]);
 
   const visibleTickets = useMemo(() => {
-    if (selectedTerritory === 'Усі') return tickets;
-    return tickets.filter((tk) => tk.location === selectedTerritory);
+    const cleanTickets = sanitizeArray(tickets, []);
+    if (selectedTerritory === 'Усі') return cleanTickets;
+    const target = String(selectedTerritory).trim().toLowerCase();
+    return cleanTickets.filter(
+      (tk) => String(tk?.location || '').trim().toLowerCase() === target
+    );
   }, [tickets, selectedTerritory]);
 
   const visibleReserve = useMemo(() => {
@@ -882,6 +887,7 @@ export default function App() {
       return;
     }
     const eq = eqId ? equipmentList.find((item) => item.id === eqId) : null;
+    setTicketFormError('');
     setNewTicket({
       equipmentId: eq ? eq.id : '',
       equipmentName: eq ? eq.name : '',
@@ -896,23 +902,35 @@ export default function App() {
 
   const handleCreateTicket = (e) => {
     e.preventDefault();
-    if (!currentUser || !newTicket.description.trim() || !newTicket.equipmentName.trim()) return;
+    if (!currentUser) {
+      setTicketFormError('Спочатку увійдіть у свій обліковий запис.');
+      return;
+    }
+    const trimmedEquipment = (newTicket.equipmentName || '').trim();
+    const trimmedDescription = (newTicket.description || '').trim();
+    if (!trimmedEquipment || !trimmedDescription) {
+      setTicketFormError('Вкажіть назву обладнання та опис несправності.');
+      return;
+    }
+
     const matchedEq = equipmentList.find(
       (item) =>
         item.id === newTicket.equipmentId ||
-        item.name.toLowerCase() === newTicket.equipmentName.trim().toLowerCase()
+        item.name.toLowerCase() === trimmedEquipment.toLowerCase()
     );
+    const resolvedLocation =
+      newTicket.location ||
+      matchedEq?.location ||
+      (selectedTerritory !== 'Усі' ? selectedTerritory : territories[0]?.id || 'Без території');
+
     const created = {
-      id: `TK-${Math.floor(104 + Math.random() * 890)}`,
+      id: `TK-${Date.now().toString().slice(-4)}`,
       equipmentId: matchedEq ? matchedEq.id : '',
-      equipmentName: newTicket.equipmentName.trim(),
-      location:
-        newTicket.location ||
-        matchedEq?.location ||
-        (selectedTerritory !== 'Усі' ? selectedTerritory : territories[0]?.id || ''),
+      equipmentName: trimmedEquipment,
+      location: resolvedLocation,
       type: newTicket.type || matchedEq?.type || 'Електрочастина',
-      description: newTicket.description.trim(),
-      priority: newTicket.priority,
+      description: trimmedDescription,
+      priority: newTicket.priority || 'Середній',
       status: 'Нова',
       approvedBy: null,
       takenBy: null,
@@ -921,9 +939,14 @@ export default function App() {
       assignee: '',
       createdAt: new Date().toLocaleDateString('uk-UA'),
     };
+
     setTickets((prev) => [created, ...prev]);
     pushLog(`Створив заявку ${created.id} (${created.equipmentName})`);
+    setTicketFormError('');
     setIsModalOpen(false);
+    if (selectedTerritory !== 'Усі' && selectedTerritory !== resolvedLocation) {
+      setSelectedTerritory('Усі');
+    }
     setActiveTab('tickets');
   };
 
@@ -2152,16 +2175,20 @@ export default function App() {
                 </p>
               </div>
               {canManageReserve && (
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   <button
                     type="button"
-                    onClick={() => setIsReserveCategoryModalOpen(true)}
-                    className="inline-flex items-center justify-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-sm font-semibold px-3.5 py-2.5 rounded-xl shadow-sm transition-colors"
+                    onClick={() => {
+                      setNewReserveCategoryName('');
+                      setIsReserveCategoryModalOpen(true);
+                    }}
+                    className="inline-flex items-center justify-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold px-3 py-2.5 rounded-xl shadow-sm transition-colors"
                   >
                     <Plus className="w-4 h-4" />
                     Новий підпункт
                   </button>
                   <button
+                    type="button"
                     onClick={() => {
                       setNewReserveItem((prev) => ({
                         ...prev,
@@ -2170,7 +2197,9 @@ export default function App() {
                             ? selectedReserveCategory
                             : reserveCategories[0] || 'Інше',
                         location:
-                          selectedTerritory !== 'Усі' ? selectedTerritory : territories[0]?.id || '',
+                          effectiveReserveTerritory !== 'Усі'
+                            ? effectiveReserveTerritory
+                            : territories[0]?.id || '',
                       }));
                       setIsReserveModalOpen(true);
                     }}
@@ -2193,37 +2222,23 @@ export default function App() {
                     : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
                 }`}
               >
-                Усі підпункти
+                Усі ({reserveList.length})
               </button>
               {reserveCategories.map((cat) => {
-                const count = reserveList
-                  .filter((r) =>
-                    effectiveReserveTerritory === 'Усі'
-                      ? true
-                      : r.location === effectiveReserveTerritory
-                  )
-                  .filter((r) => (r.category || 'Інше') === cat)
-                  .reduce((sum, r) => sum + r.quantity, 0);
+                const count = reserveList.filter((item) => (item.category || 'Інше') === cat).length;
                 const active = selectedReserveCategory === cat;
                 return (
                   <button
                     key={cat}
                     type="button"
                     onClick={() => setSelectedReserveCategory(cat)}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
+                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
                       active
                         ? 'bg-amber-600 text-white border-amber-600'
-                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
                     }`}
                   >
-                    <span>{cat}</span>
-                    <span
-                      className={`px-1.5 py-0.5 rounded-full text-[10px] ${
-                        active ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
-                      }`}
-                    >
-                      {Number(count) || 0}
-                    </span>
+                    {cat} ({Number(count) || 0})
                   </button>
                 );
               })}
@@ -2238,13 +2253,8 @@ export default function App() {
                   <div>
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <p className="text-[11px] font-bold text-amber-700">{item.invNumber}</p>
-                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
-                            {item.category || 'Інше'}
-                          </span>
-                        </div>
-                        <h3 className="font-bold text-slate-900 text-sm mt-0.5">{item.name}</h3>
+                        <p className="text-[11px] font-bold text-amber-700">{item.invNumber}</p>
+                        <h3 className="font-bold text-slate-900 text-sm">{item.name}</h3>
                         <p className="text-xs text-slate-500 mt-0.5">{item.model}</p>
                       </div>
                       <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 shrink-0">
@@ -2255,7 +2265,10 @@ export default function App() {
                   </div>
 
                   <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2 flex-wrap">
-                    <div className="text-[11px] text-slate-500 flex items-center gap-2">
+                    <div className="text-[11px] text-slate-500 flex items-center gap-2 flex-wrap">
+                      <span className="font-semibold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200/70">
+                        {item.category || 'Інше'}
+                      </span>
                       <span className="inline-flex items-center gap-1">
                         <MapPin className="w-3 h-3" /> {item.location}
                       </span>
@@ -2297,7 +2310,152 @@ export default function App() {
               ))}
               {visibleReserve.length === 0 && (
                 <div className="md:col-span-2 bg-white rounded-2xl p-8 text-center text-sm text-slate-500 border border-slate-200">
-                  У базі резерву за обраною територією позицій немає.
+                  У базі резерву за обраною територією або підпунктом позицій немає.
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'tickets' && (
+          <div className="space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h2 className="text-2xl font-bold text-slate-900">Журнал заявок</h2>
+                <p className="text-sm text-slate-500 mt-0.5">
+                  Облік дефектів та робіт ({selectedTerritory}) • Показано: <b>{visibleTickets.length}</b> з{' '}
+                  <b>{tickets.length}</b>
+                </p>
+              </div>
+              <div className="flex items-center gap-2 flex-wrap">
+                {selectedTerritory !== 'Усі' && tickets.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedTerritory('Усі')}
+                    className="inline-flex items-center justify-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold px-3 py-2.5 rounded-xl shadow-sm transition-colors"
+                  >
+                    Показати всі ({tickets.length})
+                  </button>
+                )}
+                <button
+                  onClick={() => openCreateTicketModal()}
+                  className="inline-flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold px-4 py-2.5 rounded-xl shadow-sm transition-colors"
+                >
+                  <Plus className="w-4 h-4" />
+                  Створити заявку
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              {visibleTickets.map((tk) => (
+                <div
+                  key={tk.id}
+                  className="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm flex flex-col md:flex-row md:items-start justify-between gap-4"
+                >
+                  <div className="space-y-1.5 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-xs font-bold text-slate-400">{tk.id}</span>
+                      <span className="font-bold text-slate-900 text-sm">{tk.equipmentName}</span>
+                      <span
+                        className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${priorityBadge(
+                          tk.priority
+                        )}`}
+                      >
+                        {tk.priority}
+                      </span>
+                      <span className="text-[11px] text-slate-500 inline-flex items-center gap-1">
+                        <MapPin className="w-3 h-3" /> {tk.location || 'Без території'}
+                      </span>
+                    </div>
+                    <p className="text-sm text-slate-600 break-words">{tk.description}</p>
+                    <p className="text-xs text-slate-500">
+                      Створив: <b>{tk.author || 'Не вказано'}</b> • Створено: {tk.createdAt}
+                      {tk.takenBy ? (
+                        <>
+                          {' '}
+                          • Взяв на опрацювання: <b>{tk.takenBy}</b>
+                          {tk.takenAt ? ` (${tk.takenAt})` : ''}
+                        </>
+                      ) : tk.assignee ? (
+                        <>
+                          {' '}
+                          • Виконавець: <b>{tk.assignee}</b>
+                        </>
+                      ) : null}
+                      {tk.approvedBy ? ` • Підтвердив: ${tk.approvedBy}` : ''}
+                    </p>
+                    {tk.resolution && (
+                      <div className="mt-2 p-2.5 rounded-xl bg-emerald-50/80 border border-emerald-200/80 text-xs text-emerald-900">
+                        <b>Виконано:</b> {tk.resolution}
+                        {tk.completedBy ? (
+                          <span className="text-emerald-700">
+                            {' '}
+                            — {tk.completedBy}
+                            {tk.completedAt ? ` (${tk.completedAt})` : ''}
+                          </span>
+                        ) : null}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                    {tk.status !== 'Виконано' && canTakeTickets && !tk.takenBy && (
+                      <button
+                        type="button"
+                        onClick={() => handleTakeTicket(tk.id)}
+                        className="inline-flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 transition-colors"
+                      >
+                        <Wrench className="w-3.5 h-3.5" /> Взяти заявку
+                      </button>
+                    )}
+                    {tk.status === 'Нова' && canApproveTicket(tk) && (
+                      <button
+                        onClick={() => handleApproveTicket(tk.id)}
+                        className="inline-flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition-colors"
+                      >
+                        <UserCheck className="w-3.5 h-3.5" /> Підтвердити
+                      </button>
+                    )}
+                    {(canApproveTickets || canTakeTickets) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCompletingTicket(tk);
+                          setCompletionReport(tk.resolution || '');
+                        }}
+                        className="inline-flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 transition-colors"
+                      >
+                        {tk.status === 'Виконано' ? 'Редагувати звіт' : 'Виконано / опис'}
+                      </button>
+                    )}
+                    <select
+                      value={tk.status}
+                      disabled={!canApproveTickets && !canTakeTickets}
+                      onChange={(e) => handleStatusChange(tk.id, e.target.value)}
+                      className={`text-xs font-semibold px-3 py-1.5 rounded-xl border focus:outline-none disabled:opacity-60 ${statusBadge(
+                        tk.status
+                      )}`}
+                    >
+                      <option value="Нова">Нова</option>
+                      <option value="В роботі">В роботі</option>
+                      <option value="Виконано">Виконано</option>
+                    </select>
+                  </div>
+                </div>
+              ))}
+              {visibleTickets.length === 0 && (
+                <div className="bg-white rounded-2xl p-8 text-center text-sm text-slate-500 border border-slate-200 space-y-2">
+                  <p>За обраною територією заявок немає.</p>
+                  {tickets.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedTerritory('Усі')}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100"
+                    >
+                      Показати всі заявки ({tickets.length})
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -2500,13 +2658,21 @@ export default function App() {
               <h3 className="font-bold text-slate-900">Нова заявка на ремонт / ТО</h3>
               <button
                 type="button"
-                onClick={() => setIsModalOpen(false)}
+                onClick={() => {
+                  setTicketFormError('');
+                  setIsModalOpen(false);
+                }}
                 className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
             <div className="p-5 space-y-4">
+              {ticketFormError && (
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-700">
+                  {ticketFormError}
+                </div>
+              )}
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">
                   Обладнання *
@@ -2517,13 +2683,14 @@ export default function App() {
                   list="equipment-suggestions"
                   placeholder="Наприклад: Насос Н-3 або Щит освітлення №2"
                   value={newTicket.equipmentName}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    setTicketFormError('');
                     setNewTicket({
                       ...newTicket,
                       equipmentId: '',
                       equipmentName: e.target.value,
-                    })
-                  }
+                    });
+                  }}
                   className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                 />
                 <datalist id="equipment-suggestions">
