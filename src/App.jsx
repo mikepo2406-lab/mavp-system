@@ -1110,16 +1110,38 @@ export default function App() {
   const handleDeleteTerritory = (e, territoryId) => {
     e.stopPropagation();
     if (!isAdminActive) return;
-    const hasEquipment = equipmentList.some((eq) => eq.location === territoryId);
-    const hasTickets = tickets.some((tk) => tk.location === territoryId);
-    if (hasEquipment || hasTickets) {
-      setTerritoryError(`Неможливо видалити «${territoryId}»: до неї прив’язане обладнання або заявки.`);
-      return;
+
+    const eqCount = equipmentList.filter((eq) => eq.location === territoryId).length;
+    const tkCount = tickets.filter((tk) => tk.location === territoryId).length;
+    const resCount = reserveList.filter((r) => r.location === territoryId).length;
+
+    const remainingTerritories = territories.filter((t) => t.id !== territoryId);
+    const fallbackLocation = remainingTerritories[0]?.id || 'Без території';
+
+    if (eqCount > 0) {
+      setEquipmentList((prev) =>
+        prev.map((eq) => (eq.location === territoryId ? { ...eq, location: fallbackLocation } : eq))
+      );
     }
+    if (tkCount > 0) {
+      setTickets((prev) =>
+        prev.map((tk) => (tk.location === territoryId ? { ...tk, location: fallbackLocation } : tk))
+      );
+    }
+    if (resCount > 0) {
+      setReserveList((prev) =>
+        prev.map((r) => (r.location === territoryId ? { ...r, location: fallbackLocation } : r))
+      );
+    }
+
     setTerritoryError('');
-    setTerritories((prev) => prev.filter((t) => t.id !== territoryId));
+    setTerritories(remainingTerritories);
     if (selectedTerritory === territoryId) setSelectedTerritory('Усі');
-    pushLog(`Видалив територію «${territoryId}»`);
+    pushLog(
+      eqCount || tkCount || resCount
+        ? `Видалив територію «${territoryId}» (об’єкти перенесено в «${fallbackLocation}»)`
+        : `Видалив територію «${territoryId}»`
+    );
   };
 
   const handleCreateEquipment = (e) => {
@@ -1158,6 +1180,15 @@ export default function App() {
       status: 'В роботі',
     });
     setIsEquipmentModalOpen(false);
+  };
+
+  const handleDeleteEquipment = (e, eqId) => {
+    if (e) e.stopPropagation();
+    if (!isAdminActive) return;
+    const target = equipmentList.find((item) => item.id === eqId);
+    setEquipmentList((prev) => prev.filter((item) => item.id !== eqId));
+    if (selectedEquipment?.id === eqId) setSelectedEquipment(null);
+    pushLog(`Видалив обладнання «${target?.name || eqId}»`);
   };
 
   const openCreateKnowledgeModal = () => {
@@ -1892,10 +1923,18 @@ export default function App() {
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {filteredEquipment.map((eq) => (
-                <button
+                <div
                   key={eq.id}
                   onClick={() => setSelectedEquipment(eq)}
-                  className="text-left bg-white rounded-2xl p-4 border border-slate-200 hover:border-indigo-300 shadow-sm hover:shadow-md transition-all"
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setSelectedEquipment(eq);
+                    }
+                  }}
+                  className="cursor-pointer text-left bg-white rounded-2xl p-4 border border-slate-200 hover:border-indigo-300 shadow-sm hover:shadow-md transition-all"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-center gap-2">
@@ -1917,15 +1956,27 @@ export default function App() {
                         <h3 className="font-bold text-slate-900 text-sm">{eq.name}</h3>
                       </div>
                     </div>
-                    <span
-                      className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
-                        eq.status === 'В роботі'
-                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                          : 'bg-amber-50 text-amber-700 border-amber-200'
-                      }`}
-                    >
-                      {eq.status}
-                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <span
+                        className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
+                          eq.status === 'В роботі'
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            : 'bg-amber-50 text-amber-700 border-amber-200'
+                        }`}
+                      >
+                        {eq.status}
+                      </span>
+                      {isAdminActive && (
+                        <button
+                          type="button"
+                          onClick={(e) => handleDeleteEquipment(e, eq.id)}
+                          className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
+                          title="Видалити обладнання"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
                   </div>
                   <div className="mt-3 flex items-center justify-between text-xs text-slate-500">
                     <span>{eq.model}</span>
@@ -1933,7 +1984,7 @@ export default function App() {
                       <MapPin className="w-3 h-3" /> {eq.location}
                     </span>
                   </div>
-                </button>
+                </div>
               ))}
               {filteredEquipment.length === 0 && (
                 <div className="md:col-span-2 bg-white rounded-2xl p-8 text-center text-sm text-slate-500 border border-slate-200">
@@ -2809,16 +2860,15 @@ export default function App() {
               {isAdminActive && (
                 <button
                   type="button"
-                  onClick={() => openEditKnowledgeModal(selectedKnowledge)}
-                  className="px-4 py-2 text-sm font-semibold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 rounded-xl"
+                  onClick={() => handleDeleteEquipment(null, selectedEquipment.id)}
+                  className="mr-auto px-4 py-2 text-sm font-semibold text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-xl"
                 >
-                  Редагувати
+                  Видалити
                 </button>
               )}
               <button
-                type="button"
-                onClick={() => setSelectedKnowledge(null)}
-                className="px-4 py-2 text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl"
+                onClick={() => setSelectedEquipment(null)}
+                className="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-200/70 rounded-xl"
               >
                 Закрити
               </button>
