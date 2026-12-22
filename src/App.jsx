@@ -332,12 +332,32 @@ const getRoleLabel = (role) => {
   return 'Заявник (подача заявок)';
 };
 
+const isReactElementLike = (value) =>
+  Boolean(
+    value &&
+      typeof value === 'object' &&
+      ('$$typeof' in value || '_owner' in value || '_store' in value)
+  );
+
+const sanitizeArray = (value, fallback = []) => {
+  if (!Array.isArray(value)) return fallback;
+  return value.filter((item) => item !== null && item !== undefined && !isReactElementLike(item));
+};
+
+const sanitizeLogEntries = (value) =>
+  sanitizeArray(value, []).map((entry, idx) => ({
+    id: typeof entry?.id === 'string' ? entry.id : `log-${idx}`,
+    time: typeof entry?.time === 'string' ? entry.time : '',
+    actor: typeof entry?.actor === 'string' ? entry.actor : 'Система',
+    action: typeof entry?.action === 'string' ? entry.action : '',
+  }));
+
 const loadSavedState = () => {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' ? parsed : null;
+    return parsed && typeof parsed === 'object' && !isReactElementLike(parsed) ? parsed : null;
   } catch {
     return null;
   }
@@ -349,38 +369,34 @@ export default function App() {
 
   const [activeTab, setActiveTab] = useState('dashboard');
   const [currentUser, setCurrentUser] = useState(null);
-  const [users, setUsers] = useState(() =>
-    Array.isArray(saved?.users) && saved.users.length ? saved.users : DEMO_USERS
-  );
+  const [users, setUsers] = useState(() => {
+    const clean = sanitizeArray(saved?.users, []);
+    return clean.length ? clean : DEMO_USERS;
+  });
   const [isAdmin, setIsAdmin] = useState(false);
   const [selectedTerritory, setSelectedTerritory] = useState('Усі');
-  const [territories, setTerritories] = useState(() =>
-    Array.isArray(saved?.territories) && saved.territories.length
-      ? saved.territories
-      : INITIAL_TERRITORIES
-  );
-  const [equipmentList, setEquipmentList] = useState(() =>
-    Array.isArray(saved?.equipmentList) && saved.equipmentList.length
-      ? saved.equipmentList
-      : INITIAL_EQUIPMENT
-  );
-  const [reserveCategories, setReserveCategories] = useState(() =>
-    Array.isArray(saved?.reserveCategories) && saved.reserveCategories.length
-      ? saved.reserveCategories
-      : INITIAL_RESERVE_CATEGORIES
-  );
+  const [territories, setTerritories] = useState(() => {
+    const clean = sanitizeArray(saved?.territories, []);
+    return clean.length ? clean : INITIAL_TERRITORIES;
+  });
+  const [equipmentList, setEquipmentList] = useState(() => {
+    const clean = sanitizeArray(saved?.equipmentList, []);
+    return clean.length ? clean : INITIAL_EQUIPMENT;
+  });
+  const [reserveCategories, setReserveCategories] = useState(() => {
+    const clean = sanitizeArray(saved?.reserveCategories, []).filter(
+      (cat) => typeof cat === 'string' && cat.trim().length > 0
+    );
+    return clean.length ? clean : INITIAL_RESERVE_CATEGORIES;
+  });
   const [selectedReserveCategory, setSelectedReserveCategory] = useState('Усі');
   const [isReserveCategoryModalOpen, setIsReserveCategoryModalOpen] = useState(false);
   const [newReserveCategoryName, setNewReserveCategoryName] = useState('');
   const [reserveList, setReserveList] = useState(() =>
-    Array.isArray(saved?.reserveList) ? saved.reserveList : INITIAL_RESERVE_EQUIPMENT
+    sanitizeArray(saved?.reserveList, INITIAL_RESERVE_EQUIPMENT)
   );
-  const [tickets, setTickets] = useState(() =>
-    Array.isArray(saved?.tickets) ? saved.tickets : INITIAL_TICKETS
-  );
-  const [activityLog, setActivityLog] = useState(() =>
-    Array.isArray(saved?.activityLog) ? saved.activityLog : []
-  );
+  const [tickets, setTickets] = useState(() => sanitizeArray(saved?.tickets, INITIAL_TICKETS));
+  const [activityLog, setActivityLog] = useState(() => sanitizeLogEntries(saved?.activityLog));
 
   // Автозбереження даних у localStorage (переживає оновлення сторінки та деплой коду)
   useEffect(() => {
@@ -447,11 +463,10 @@ export default function App() {
   const [authNotice, setAuthNotice] = useState('');
 
   // База знань
-  const [knowledgeBase, setKnowledgeBase] = useState(() =>
-    Array.isArray(saved?.knowledgeBase) && saved.knowledgeBase.length
-      ? saved.knowledgeBase
-      : KNOWLEDGE_BASE
-  );
+  const [knowledgeBase, setKnowledgeBase] = useState(() => {
+    const clean = sanitizeArray(saved?.knowledgeBase, []);
+    return clean.length ? clean : KNOWLEDGE_BASE;
+  });
   useEffect(() => {
     try {
       const existing = loadSavedState() || {};
@@ -527,6 +542,7 @@ export default function App() {
   };
 
   const handleExportJson = () => {
+    if (!isAdminActive) return;
     const backup = {
       exportedAt: new Date().toISOString(),
       users,
@@ -549,450 +565,50 @@ export default function App() {
   };
 
   const handleImportJson = (e) => {
+    if (!isAdminActive) return;
     const file = e.target.files?.[0];
     if (!file) return;
+
     const reader = new FileReader();
     reader.onload = () => {
       try {
-        const data = JSON.parse(String(reader.result || '{}'));
-        if (Array.isArray(data.users) && data.users.length) setUsers(data.users);
-        if (Array.isArray(data.territories) && data.territories.length)
-          setTerritories(data.territories);
-        if (Array.isArray(data.equipmentList) && data.equipmentList.length)
-          setEquipmentList(data.equipmentList);
-        if (Array.isArray(data.reserveCategories) && data.reserveCategories.length)
-          setReserveCategories(data.reserveCategories);
-        if (Array.isArray(data.reserveList)) setReserveList(data.reserveList);
-        if (Array.isArray(data.tickets)) setTickets(data.tickets);
-        if (Array.isArray(data.knowledgeBase) && data.knowledgeBase.length)
-          setKnowledgeBase(data.knowledgeBase);
-        if (Array.isArray(data.activityLog)) setActivityLog(data.activityLog);
-        pushLog(`Імпортував резервну копію «${file.name}»`);
+        const backup = JSON.parse(typeof reader.result === 'string' ? reader.result : '{}');
+        if (Array.isArray(backup.users) && backup.users.length) {
+          setUsers(sanitizeArray(backup.users, users));
+        }
+        if (Array.isArray(backup.territories) && backup.territories.length) {
+          setTerritories(sanitizeArray(backup.territories, territories));
+        }
+        if (Array.isArray(backup.equipmentList) && backup.equipmentList.length) {
+          setEquipmentList(sanitizeArray(backup.equipmentList, equipmentList));
+        }
+        if (Array.isArray(backup.reserveCategories) && backup.reserveCategories.length) {
+          const cleanCats = sanitizeArray(backup.reserveCategories, []).filter(
+            (cat) => typeof cat === 'string' && cat.trim().length > 0
+          );
+          if (cleanCats.length) setReserveCategories(cleanCats);
+        }
+        if (Array.isArray(backup.reserveList)) {
+          setReserveList(sanitizeArray(backup.reserveList, []));
+        }
+        if (Array.isArray(backup.tickets)) {
+          setTickets(sanitizeArray(backup.tickets, []));
+        }
+        if (Array.isArray(backup.knowledgeBase) && backup.knowledgeBase.length) {
+          setKnowledgeBase(sanitizeArray(backup.knowledgeBase, knowledgeBase));
+        }
+        if (Array.isArray(backup.activityLog)) {
+          setActivityLog(sanitizeLogEntries(backup.activityLog));
+        }
+
+        pushLog('Імпортував резервну копію JSON');
       } catch {
-        setTerritoryError('Некоректний JSON-файл резервної копії.');
+        pushLog('Помилка імпорту JSON-файлу');
+      } finally {
+        e.target.value = '';
       }
     };
     reader.readAsText(file);
-    e.target.value = '';
-  };
-
-  // Захист від "білого екрана" при зміні ролі/виході
-  useEffect(() => {
-    if (!currentUser) {
-      setIsAdmin(false);
-      setActiveTab('dashboard');
-      return;
-    }
-    if (currentUser.role !== 'admin') {
-      setIsAdmin(false);
-    }
-    if (activeTab === 'reserve' && !canViewReserve) {
-      setActiveTab('dashboard');
-    }
-    if (activeTab === 'knowledge' && !canViewKnowledge) {
-      setActiveTab('dashboard');
-    }
-  }, [currentUser, activeTab, canViewReserve, canViewKnowledge]);
-
-  const visibleEquipment = useMemo(() => {
-    if (selectedTerritory === 'Усі') return equipmentList;
-    return equipmentList.filter((eq) => eq.location === selectedTerritory);
-  }, [equipmentList, selectedTerritory]);
-
-  const visibleTickets = useMemo(() => {
-    if (selectedTerritory === 'Усі') return tickets;
-    return tickets.filter((tk) => tk.location === selectedTerritory);
-  }, [tickets, selectedTerritory]);
-
-  const visibleReserve = useMemo(() => {
-    const byTerritory =
-      selectedTerritory === 'Усі'
-        ? reserveList
-        : reserveList.filter((item) => item.location === selectedTerritory);
-    if (selectedReserveCategory === 'Усі') return byTerritory;
-    return byTerritory.filter((item) => (item.category || 'Інше') === selectedReserveCategory);
-  }, [reserveList, selectedTerritory, selectedReserveCategory]);
-
-  const filteredEquipment = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase();
-    return visibleEquipment.filter((eq) => {
-      const matchesType = typeFilter === 'Усі' || eq.type === typeFilter;
-      const matchesQuery =
-        !query ||
-        eq.name.toLowerCase().includes(query) ||
-        eq.invNumber.toLowerCase().includes(query) ||
-        eq.model.toLowerCase().includes(query);
-      return matchesType && matchesQuery;
-    });
-  }, [visibleEquipment, typeFilter, searchQuery]);
-
-  const stats = useMemo(() => {
-    const openTickets = visibleTickets.filter((tk) => tk.status !== 'Виконано').length;
-    const criticalTickets = visibleTickets.filter(
-      (tk) => tk.priority === 'Високий' && tk.status !== 'Виконано'
-    ).length;
-    const electroCount = visibleEquipment.filter((eq) => eq.type === 'Електрочастина').length;
-    const kvpCount = visibleEquipment.filter((eq) => eq.type === 'КВПіА').length;
-    return { openTickets, criticalTickets, electroCount, kvpCount };
-  }, [visibleTickets, visibleEquipment]);
-
-  const openAuthForSwitch = (notice = '') => {
-    setAuthError('');
-    setAuthNotice(notice);
-    setAuthPin('');
-    setEditingUserId(null);
-    setIsAddUserOpen(false);
-    setIsAuthModalOpen(true);
-  };
-
-  const openCreateTicketModal = (eqId) => {
-    if (!currentUser) {
-      openAuthForSwitch('Увійдіть у свій обліковий запис, щоб подати заявку.');
-      return;
-    }
-    const matchedEq = eqId ? equipmentList.find((item) => item.id === eqId) : null;
-    setNewTicket({
-      equipmentId: matchedEq ? matchedEq.id : '',
-      equipmentName: matchedEq ? matchedEq.name : '',
-      location: matchedEq
-        ? matchedEq.location
-        : selectedTerritory !== 'Усі'
-        ? selectedTerritory
-        : territories[0]?.id || '',
-      type: matchedEq ? matchedEq.type : 'Електрочастина',
-      description: '',
-      priority: 'Середній',
-    });
-    setIsModalOpen(true);
-  };
-
-  const handleCreateTicket = (e) => {
-    e.preventDefault();
-    if (!currentUser || !newTicket.description.trim() || !newTicket.equipmentName.trim()) return;
-    const typedName = newTicket.equipmentName.trim().toLowerCase();
-    const matchedEq =
-      equipmentList.find((item) => item.id === newTicket.equipmentId) ||
-      equipmentList.find((item) => item.name.toLowerCase() === typedName);
-    const created = {
-      id: `TK-${Math.floor(104 + Math.random() * 890)}`,
-      equipmentId: matchedEq ? matchedEq.id : '',
-      equipmentName: newTicket.equipmentName.trim(),
-      location:
-        newTicket.location ||
-        (matchedEq ? matchedEq.location : selectedTerritory !== 'Усі' ? selectedTerritory : territories[0]?.id || ''),
-      type: matchedEq ? matchedEq.type : newTicket.type || 'Електрочастина',
-      description: newTicket.description.trim(),
-      priority: newTicket.priority,
-      status: 'Нова',
-      approvedBy: null,
-      author: currentUser.name,
-      assignee: null,
-      createdAt: new Date().toLocaleDateString('uk-UA'),
-    };
-    setTickets((prev) => [created, ...prev]);
-    pushLog(`Створив заявку ${created.id} (${created.equipmentName})`, currentUser.name);
-    setIsModalOpen(false);
-    setActiveTab('tickets');
-  };
-
-  const handleStatusChange = (ticketId, nextStatus) => {
-    if (!canApproveTickets) return;
-    setTickets((prev) =>
-      prev.map((tk) =>
-        tk.id === ticketId
-          ? {
-              ...tk,
-              status: nextStatus,
-              approvedBy: nextStatus === 'Виконано' ? currentUser?.name || 'Адмін' : tk.approvedBy,
-            }
-          : tk
-      )
-    );
-    pushLog(`Змінив статус заявки ${ticketId} на «${nextStatus}»`);
-  };
-
-  const handleApproveTicket = (ticketId) => {
-    if (!canApproveTickets) return;
-    setTickets((prev) =>
-      prev.map((tk) =>
-        tk.id === ticketId
-          ? { ...tk, status: 'В роботі', approvedBy: currentUser?.name || 'Адмін' }
-          : tk
-      )
-    );
-    pushLog(`Підтвердив заявку ${ticketId} (В роботі)`);
-  };
-
-  const handleTakeTicket = (ticketId) => {
-    if (!canTakeTickets || !currentUser) return;
-    const takenAt = new Date().toLocaleString('uk-UA', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-    setTickets((prev) =>
-      prev.map((tk) =>
-        tk.id === ticketId
-          ? {
-              ...tk,
-              status: tk.status === 'Нова' ? 'В роботі' : tk.status,
-              assignee: currentUser.name,
-              takenBy: currentUser.name,
-              takenByRole: currentUser.roleLabel,
-              takenAt,
-            }
-          : tk
-      )
-    );
-    pushLog(`Взяв заявку ${ticketId} в роботу`);
-  };
-
-  const handleLogin = (e) => {
-    e.preventDefault();
-    const user = users.find((u) => u.id === authUserId);
-    if (!user) return;
-    if (authPin.trim() !== user.pin) {
-      setAuthError(`Невірний PIN-код. Підказка для демо: ${user.pin}`);
-      return;
-    }
-    setCurrentUser(user);
-    setIsAdmin(user.role === 'admin');
-    pushLog('Увійшов у систему', user.name);
-    setAuthPin('');
-    setAuthError('');
-    setAuthNotice('');
-    setEditingUserId(null);
-    setIsAddUserOpen(false);
-    setIsAuthModalOpen(false);
-  };
-
-  const handleLogout = () => {
-    setSelectedEquipment(null);
-    setSelectedKnowledge(null);
-    setIsModalOpen(false);
-    setIsTerritoryModalOpen(false);
-    setIsEquipmentModalOpen(false);
-    setIsKnowledgeModalOpen(false);
-    setIsReserveModalOpen(false);
-    setEditingUserId(null);
-    setIsAddUserOpen(false);
-    setIsAdmin(false);
-    setCurrentUser(null);
-    setActiveTab('dashboard');
-    setAuthPin('');
-    setAuthError('');
-    setAuthNotice('');
-    setIsAuthModalOpen(false);
-  };
-
-  const handleAddUser = (e) => {
-    e.preventDefault();
-    if (!isAdminActive) return;
-    const trimmedName = newUserName.trim();
-    const trimmedPin = newUserPin.trim();
-    if (!trimmedName || trimmedPin.length < 4) {
-      setAuthError('Вкажіть ПІБ/посаду та PIN-код (мінімум 4 символи).');
-      return;
-    }
-    const createdUser = {
-      id: `u-${Date.now().toString().slice(-5)}`,
-      name: trimmedName,
-      role: newUserRole,
-      roleLabel: getRoleLabel(newUserRole),
-      pin: trimmedPin,
-    };
-    setUsers((prev) => [...prev, createdUser]);
-    pushLog(`Додав користувача «${createdUser.name}»`);
-    setAuthUserId(createdUser.id);
-    setNewUserName('');
-    setNewUserPin('');
-    setNewUserRole('requester');
-    setAuthError('');
-    setAuthNotice(`Користувача «${createdUser.name}» додано (PIN: ${createdUser.pin}).`);
-    setIsAddUserOpen(false);
-  };
-
-  const handleStartEditUser = (user) => {
-    if (!isAdminActive) return;
-    setAuthError('');
-    setAuthNotice('');
-    setEditingUserId(user.id);
-    setEditUserName(user.name);
-    setEditUserRole(user.role);
-    setEditUserPin(user.pin);
-  };
-
-  const handleSaveEditUser = (e) => {
-    e.preventDefault();
-    if (!isAdminActive) return;
-    const trimmedName = editUserName.trim();
-    const trimmedPin = editUserPin.trim();
-    if (!trimmedName || trimmedPin.length < 4) {
-      setAuthError('Вкажіть ПІБ/посаду та PIN-код (мінімум 4 символи).');
-      return;
-    }
-    const adminCount = users.filter((u) => u.role === 'admin').length;
-    const targetUser = users.find((u) => u.id === editingUserId);
-    if (targetUser?.role === 'admin' && editUserRole !== 'admin' && adminCount <= 1) {
-      setAuthError('Неможливо забрати роль адміністратора в останнього адміна.');
-      return;
-    }
-    const updatedRoleLabel = getRoleLabel(editUserRole);
-    setUsers((prev) =>
-      prev.map((u) =>
-        u.id === editingUserId
-          ? { ...u, name: trimmedName, role: editUserRole, roleLabel: updatedRoleLabel, pin: trimmedPin }
-          : u
-      )
-    );
-    if (currentUser?.id === editingUserId) {
-      setCurrentUser((prev) =>
-        prev
-          ? { ...prev, name: trimmedName, role: editUserRole, roleLabel: updatedRoleLabel, pin: trimmedPin }
-          : prev
-      );
-      if (editUserRole !== 'admin') setIsAdmin(false);
-    }
-    setEditingUserId(null);
-    pushLog(`Оновив користувача «${trimmedName}»`);
-    setAuthError('');
-    setAuthNotice(`Дані користувача «${trimmedName}» оновлено.`);
-  };
-
-  const handleDeleteUser = (userId) => {
-    if (!isAdminActive) return;
-    const target = users.find((u) => u.id === userId);
-    if (!target) return;
-    if (users.length <= 1) {
-      setAuthError('Неможливо видалити єдиного користувача в системі.');
-      return;
-    }
-    const adminCount = users.filter((u) => u.role === 'admin').length;
-    if (target.role === 'admin' && adminCount <= 1) {
-      setAuthError('Неможливо видалити останнього адміністратора.');
-      return;
-    }
-    const remaining = users.filter((u) => u.id !== userId);
-    setUsers(remaining);
-    pushLog(`Видалив користувача «${target.name}»`);
-    if (authUserId === userId) setAuthUserId(remaining[0].id);
-    if (editingUserId === userId) setEditingUserId(null);
-    if (currentUser?.id === userId) {
-      handleLogout();
-      return;
-    }
-    setAuthError('');
-    setAuthNotice(`Користувача «${target.name}» видалено.`);
-  };
-
-  const handleCreateTerritory = (e) => {
-    e.preventDefault();
-    if (!isAdminActive || !newTerritory.name.trim()) return;
-    const id = newTerritory.name.trim();
-    const created = {
-      id,
-      name: id,
-      code: newTerritory.code.trim() || `ТР-0${territories.length + 1}`,
-      description: newTerritory.description.trim() || 'Виробнича дільниця / об’єкт підприємства.',
-    };
-    setTerritories((prev) => [...prev, created]);
-    pushLog(`Додав територію «${created.name}»`);
-    setNewTerritory({ name: '', code: '', description: '' });
-    setIsTerritoryModalOpen(false);
-  };
-
-  const handleDeleteTerritory = (e, territoryId) => {
-    e.stopPropagation();
-    if (!isAdminActive) return;
-    const hasEquipment = equipmentList.some((eq) => eq.location === territoryId);
-    const hasTickets = tickets.some((tk) => tk.location === territoryId);
-    if (hasEquipment || hasTickets) {
-      setTerritoryError(`Неможливо видалити «${territoryId}»: до неї прив’язане обладнання або заявки.`);
-      return;
-    }
-    setTerritoryError('');
-    setTerritories((prev) => prev.filter((t) => t.id !== territoryId));
-    pushLog(`Видалив територію «${territoryId}»`);
-    if (selectedTerritory === territoryId) setSelectedTerritory('Усі');
-  };
-
-  const handleCreateEquipment = (e) => {
-    e.preventDefault();
-    if (!isAdminActive || !newEquipment.name.trim()) return;
-    const created = {
-      id: `eq-${Date.now().toString().slice(-4)}`,
-      name: newEquipment.name.trim(),
-      invNumber:
-        newEquipment.invNumber.trim() ||
-        `${newEquipment.type === 'КВПіА' ? 'КВП' : 'ЕЛ'}-${Math.floor(1000 + Math.random() * 9000)}`,
-      type: newEquipment.type,
-      location: newEquipment.location,
-      model: newEquipment.model.trim() || 'Модель не вказана',
-      status: newEquipment.status,
-      params: [
-        { label: 'Статус', value: newEquipment.status },
-        { label: 'Тип обліку', value: newEquipment.type },
-      ],
-      history: [
-        {
-          date: new Date().toLocaleDateString('uk-UA'),
-          desc: 'Додано до реєстру (Адміністратор)',
-          tech: currentUser?.name || 'Адмін',
-        },
-      ],
-    };
-    setEquipmentList((prev) => [created, ...prev]);
-    pushLog(`Додав обладнання «${created.name}» (${created.invNumber})`);
-    setNewEquipment({
-      name: '',
-      invNumber: '',
-      type: 'Електрочастина',
-      location: territories[0]?.id || '',
-      model: '',
-      status: 'В роботі',
-    });
-    setIsEquipmentModalOpen(false);
-  };
-
-  const openCreateKnowledgeModal = () => {
-    if (!isAdminActive) return;
-    setEditingKnowledgeId(null);
-    setNewKnowledge({
-      title: '',
-      category: 'Електрочастина',
-      desc: '',
-      content: '',
-      pdfName: '',
-      pdfDataUrl: '',
-    });
-    setKnowledgeError('');
-    setIsKnowledgeModalOpen(true);
-  };
-
-  const openEditKnowledgeModal = (item) => {
-    if (!isAdminActive || !item) return;
-    setSelectedKnowledge(null);
-    setEditingKnowledgeId(item.id);
-    setKnowledgeError('');
-    setNewKnowledge({
-      title: item.title || '',
-      category: item.category || 'Електрочастина',
-      desc: item.desc || '',
-      content: item.content || '',
-      pdfName: item.pdfName || '',
-      pdfDataUrl: item.pdfDataUrl || '',
-    });
-    setIsKnowledgeModalOpen(true);
-  };
-
-  const handleDeleteKnowledge = (knowledgeId) => {
-    if (!isAdminActive) return;
-    setKnowledgeBase((prev) => prev.filter((item) => item.id !== knowledgeId));
-    if (selectedKnowledge?.id === knowledgeId) {
-      setSelectedKnowledge(null);
-    }
   };
 
   const handleKnowledgePdfChange = (e) => {
@@ -1163,6 +779,423 @@ export default function App() {
         .map((r) => (r.id === itemId ? { ...r, quantity: r.quantity - 1 } : r))
         .filter((r) => r.quantity > 0)
     );
+  };
+
+  useEffect(() => {
+    if (!currentUser) {
+      setIsAdmin(false);
+      setActiveTab('dashboard');
+      return;
+    }
+    if (currentUser.role !== 'admin') {
+      setIsAdmin(false);
+    }
+    if (activeTab === 'reserve' && !canViewReserve) {
+      setActiveTab('dashboard');
+    }
+    if (activeTab === 'knowledge' && !canViewKnowledge) {
+      setActiveTab('dashboard');
+    }
+  }, [currentUser, activeTab, canViewReserve, canViewKnowledge]);
+
+  const visibleEquipment = useMemo(() => {
+    if (selectedTerritory === 'Усі') return equipmentList;
+    return equipmentList.filter((eq) => eq.location === selectedTerritory);
+  }, [equipmentList, selectedTerritory]);
+
+  const visibleTickets = useMemo(() => {
+    if (selectedTerritory === 'Усі') return tickets;
+    return tickets.filter((tk) => tk.location === selectedTerritory);
+  }, [tickets, selectedTerritory]);
+
+  const visibleReserve = useMemo(() => {
+    const byTerritory =
+      selectedTerritory === 'Усі'
+        ? reserveList
+        : reserveList.filter((item) => item.location === selectedTerritory);
+    if (selectedReserveCategory === 'Усі') return byTerritory;
+    return byTerritory.filter((item) => (item.category || 'Інше') === selectedReserveCategory);
+  }, [reserveList, selectedTerritory, selectedReserveCategory]);
+
+  const filteredEquipment = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    return visibleEquipment.filter((eq) => {
+      const matchesType = typeFilter === 'Усі' || eq.type === typeFilter;
+      const matchesQuery =
+        !query ||
+        eq.name.toLowerCase().includes(query) ||
+        eq.invNumber.toLowerCase().includes(query) ||
+        eq.model.toLowerCase().includes(query);
+      return matchesType && matchesQuery;
+    });
+  }, [visibleEquipment, typeFilter, searchQuery]);
+
+  const stats = useMemo(() => {
+    const openTickets = visibleTickets.filter((tk) => tk.status !== 'Виконано').length;
+    const criticalTickets = visibleTickets.filter(
+      (tk) => tk.priority === 'Високий' && tk.status !== 'Виконано'
+    ).length;
+    const electroCount = visibleEquipment.filter((eq) => eq.type === 'Електрочастина').length;
+    const kvpCount = visibleEquipment.filter((eq) => eq.type === 'КВПіА').length;
+    return { openTickets, criticalTickets, electroCount, kvpCount };
+  }, [visibleTickets, visibleEquipment]);
+
+  const openAuthForSwitch = (notice = '') => {
+    setAuthError('');
+    setAuthNotice(notice);
+    setAuthPin('');
+    setEditingUserId(null);
+    setIsAddUserOpen(false);
+    setIsAuthModalOpen(true);
+  };
+
+  const openCreateTicketModal = (eqId) => {
+    if (!currentUser) {
+      openAuthForSwitch('Увійдіть у свій обліковий запис, щоб подати заявку.');
+      return;
+    }
+    const eq = eqId ? equipmentList.find((item) => item.id === eqId) : null;
+    setNewTicket({
+      equipmentId: eq ? eq.id : '',
+      equipmentName: eq ? eq.name : '',
+      location:
+        eq?.location || (selectedTerritory !== 'Усі' ? selectedTerritory : territories[0]?.id || ''),
+      type: eq?.type || 'Електрочастина',
+      description: '',
+      priority: 'Середній',
+    });
+    setIsModalOpen(true);
+  };
+
+  const handleCreateTicket = (e) => {
+    e.preventDefault();
+    if (!currentUser || !newTicket.description.trim() || !newTicket.equipmentName.trim()) return;
+    const matchedEq = equipmentList.find(
+      (item) =>
+        item.id === newTicket.equipmentId ||
+        item.name.toLowerCase() === newTicket.equipmentName.trim().toLowerCase()
+    );
+    const created = {
+      id: `TK-${Math.floor(104 + Math.random() * 890)}`,
+      equipmentId: matchedEq ? matchedEq.id : '',
+      equipmentName: newTicket.equipmentName.trim(),
+      location:
+        newTicket.location ||
+        matchedEq?.location ||
+        (selectedTerritory !== 'Усі' ? selectedTerritory : territories[0]?.id || ''),
+      type: newTicket.type || matchedEq?.type || 'Електрочастина',
+      description: newTicket.description.trim(),
+      priority: newTicket.priority,
+      status: 'Нова',
+      approvedBy: null,
+      takenBy: null,
+      takenAt: null,
+      author: currentUser.name,
+      assignee: '',
+      createdAt: new Date().toLocaleDateString('uk-UA'),
+    };
+    setTickets((prev) => [created, ...prev]);
+    pushLog(`Створив заявку ${created.id} (${created.equipmentName})`);
+    setIsModalOpen(false);
+    setActiveTab('tickets');
+  };
+
+  const handleTakeTicket = (ticketId) => {
+    if (!canTakeTickets || !currentUser) return;
+    const takenAt = new Date().toLocaleString('uk-UA', {
+      day: '2-digit',
+      month: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+    setTickets((prev) =>
+      prev.map((tk) =>
+        tk.id === ticketId
+          ? {
+              ...tk,
+              status: tk.status === 'Нова' ? 'В роботі' : tk.status,
+              assignee: currentUser.name,
+              takenBy: currentUser.name,
+              takenAt,
+            }
+          : tk
+      )
+    );
+    pushLog(`Взяв у роботу заявку ${ticketId}`);
+  };
+
+  const handleStatusChange = (ticketId, nextStatus) => {
+    if (!canApproveTickets && !canTakeTickets) return;
+    setTickets((prev) =>
+      prev.map((tk) =>
+        tk.id === ticketId
+          ? {
+              ...tk,
+              status: nextStatus,
+              approvedBy: nextStatus === 'Виконано' ? currentUser?.name || 'Адмін' : tk.approvedBy,
+            }
+          : tk
+      )
+    );
+    pushLog(`Змінив статус заявки ${ticketId} на «${nextStatus}»`);
+  };
+
+  const handleApproveTicket = (ticketId) => {
+    if (!canApproveTickets) return;
+    setTickets((prev) =>
+      prev.map((tk) =>
+        tk.id === ticketId
+          ? { ...tk, status: 'В роботі', approvedBy: currentUser?.name || 'Адмін' }
+          : tk
+      )
+    );
+    pushLog(`Підтвердив заявку ${ticketId}`);
+  };
+
+  const handleLogin = (e) => {
+    e.preventDefault();
+    const user = users.find((u) => u.id === authUserId);
+    if (!user) return;
+    if (authPin.trim() !== user.pin) {
+      setAuthError(`Невірний PIN-код. Підказка для демо: ${user.pin}`);
+      return;
+    }
+    setCurrentUser(user);
+    setIsAdmin(user.role === 'admin');
+    setAuthPin('');
+    setAuthError('');
+    setAuthNotice('');
+    setEditingUserId(null);
+    setIsAddUserOpen(false);
+    setIsAuthModalOpen(false);
+    pushLog('Увійшов у систему', user.name);
+  };
+
+  const handleLogout = () => {
+    setSelectedEquipment(null);
+    setSelectedKnowledge(null);
+    setIsModalOpen(false);
+    setIsTerritoryModalOpen(false);
+    setIsEquipmentModalOpen(false);
+    setIsKnowledgeModalOpen(false);
+    setIsReserveModalOpen(false);
+    setIsReserveCategoryModalOpen(false);
+    setEditingUserId(null);
+    setIsAddUserOpen(false);
+    setIsAdmin(false);
+    setCurrentUser(null);
+    setActiveTab('dashboard');
+    setAuthPin('');
+    setAuthError('');
+    setAuthNotice('');
+    setIsAuthModalOpen(false);
+  };
+
+  const handleAddUser = (e) => {
+    e.preventDefault();
+    if (!isAdminActive) return;
+    const trimmedName = newUserName.trim();
+    const trimmedPin = newUserPin.trim();
+    if (!trimmedName || trimmedPin.length < 4) {
+      setAuthError('Вкажіть ПІБ/посаду та PIN-код (мінімум 4 символи).');
+      return;
+    }
+    const createdUser = {
+      id: `u-${Date.now().toString().slice(-5)}`,
+      name: trimmedName,
+      role: newUserRole,
+      roleLabel: getRoleLabel(newUserRole),
+      pin: trimmedPin,
+    };
+    setUsers((prev) => [...prev, createdUser]);
+    setAuthUserId(createdUser.id);
+    setNewUserName('');
+    setNewUserPin('');
+    setNewUserRole('requester');
+    setAuthError('');
+    setAuthNotice(`Користувача «${createdUser.name}» додано (PIN: ${createdUser.pin}).`);
+    setIsAddUserOpen(false);
+    pushLog(`Додав користувача «${createdUser.name}»`);
+  };
+
+  const handleStartEditUser = (user) => {
+    if (!isAdminActive) return;
+    setAuthError('');
+    setAuthNotice('');
+    setEditingUserId(user.id);
+    setEditUserName(user.name);
+    setEditUserRole(user.role);
+    setEditUserPin(user.pin);
+  };
+
+  const handleSaveEditUser = (e) => {
+    e.preventDefault();
+    if (!isAdminActive) return;
+    const trimmedName = editUserName.trim();
+    const trimmedPin = editUserPin.trim();
+    if (!trimmedName || trimmedPin.length < 4) {
+      setAuthError('Вкажіть ПІБ/посаду та PIN-код (мінімум 4 символи).');
+      return;
+    }
+    const adminCount = users.filter((u) => u.role === 'admin').length;
+    const targetUser = users.find((u) => u.id === editingUserId);
+    if (targetUser?.role === 'admin' && editUserRole !== 'admin' && adminCount <= 1) {
+      setAuthError('Неможливо забрати роль адміністратора в останнього адміна.');
+      return;
+    }
+    const updatedRoleLabel = getRoleLabel(editUserRole);
+    setUsers((prev) =>
+      prev.map((u) =>
+        u.id === editingUserId
+          ? { ...u, name: trimmedName, role: editUserRole, roleLabel: updatedRoleLabel, pin: trimmedPin }
+          : u
+      )
+    );
+    if (currentUser?.id === editingUserId) {
+      setCurrentUser((prev) =>
+        prev
+          ? { ...prev, name: trimmedName, role: editUserRole, roleLabel: updatedRoleLabel, pin: trimmedPin }
+          : prev
+      );
+      if (editUserRole !== 'admin') setIsAdmin(false);
+    }
+    setEditingUserId(null);
+    setAuthError('');
+    setAuthNotice(`Дані користувача «${trimmedName}» оновлено.`);
+    pushLog(`Оновив користувача «${trimmedName}»`);
+  };
+
+  const handleDeleteUser = (userId) => {
+    if (!isAdminActive) return;
+    const target = users.find((u) => u.id === userId);
+    if (!target) return;
+    if (users.length <= 1) {
+      setAuthError('Неможливо видалити єдиного користувача в системі.');
+      return;
+    }
+    const adminCount = users.filter((u) => u.role === 'admin').length;
+    if (target.role === 'admin' && adminCount <= 1) {
+      setAuthError('Неможливо видалити останнього адміністратора.');
+      return;
+    }
+    const remaining = users.filter((u) => u.id !== userId);
+    setUsers(remaining);
+    if (authUserId === userId) setAuthUserId(remaining[0].id);
+    if (editingUserId === userId) setEditingUserId(null);
+    if (currentUser?.id === userId) {
+      handleLogout();
+      return;
+    }
+    setAuthError('');
+    setAuthNotice(`Користувача «${target.name}» видалено.`);
+    pushLog(`Видалив користувача «${target.name}»`);
+  };
+
+  const handleCreateTerritory = (e) => {
+    e.preventDefault();
+    if (!isAdminActive || !newTerritory.name.trim()) return;
+    const id = newTerritory.name.trim();
+    const created = {
+      id,
+      name: id,
+      code: newTerritory.code.trim() || `ТР-0${territories.length + 1}`,
+      description: newTerritory.description.trim() || 'Виробнича дільниця / об’єкт підприємства.',
+    };
+    setTerritories((prev) => [...prev, created]);
+    pushLog(`Додав територію «${created.name}»`);
+    setNewTerritory({ name: '', code: '', description: '' });
+    setIsTerritoryModalOpen(false);
+  };
+
+  const handleDeleteTerritory = (e, territoryId) => {
+    e.stopPropagation();
+    if (!isAdminActive) return;
+    const hasEquipment = equipmentList.some((eq) => eq.location === territoryId);
+    const hasTickets = tickets.some((tk) => tk.location === territoryId);
+    if (hasEquipment || hasTickets) {
+      setTerritoryError(`Неможливо видалити «${territoryId}»: до неї прив’язане обладнання або заявки.`);
+      return;
+    }
+    setTerritoryError('');
+    setTerritories((prev) => prev.filter((t) => t.id !== territoryId));
+    if (selectedTerritory === territoryId) setSelectedTerritory('Усі');
+    pushLog(`Видалив територію «${territoryId}»`);
+  };
+
+  const handleCreateEquipment = (e) => {
+    e.preventDefault();
+    if (!isAdminActive || !newEquipment.name.trim()) return;
+    const created = {
+      id: `eq-${Date.now().toString().slice(-4)}`,
+      name: newEquipment.name.trim(),
+      invNumber:
+        newEquipment.invNumber.trim() ||
+        `${newEquipment.type === 'КВПіА' ? 'КВП' : 'ЕЛ'}-${Math.floor(1000 + Math.random() * 9000)}`,
+      type: newEquipment.type,
+      location: newEquipment.location,
+      model: newEquipment.model.trim() || 'Модель не вказана',
+      status: newEquipment.status,
+      params: [
+        { label: 'Статус', value: newEquipment.status },
+        { label: 'Тип обліку', value: newEquipment.type },
+      ],
+      history: [
+        {
+          date: new Date().toLocaleDateString('uk-UA'),
+          desc: 'Додано до реєстру (Адміністратор)',
+          tech: currentUser?.name || 'Адмін',
+        },
+      ],
+    };
+    setEquipmentList((prev) => [created, ...prev]);
+    pushLog(`Додав обладнання «${created.name}»`);
+    setNewEquipment({
+      name: '',
+      invNumber: '',
+      type: 'Електрочастина',
+      location: territories[0]?.id || '',
+      model: '',
+      status: 'В роботі',
+    });
+    setIsEquipmentModalOpen(false);
+  };
+
+  const openCreateKnowledgeModal = () => {
+    if (!isAdminActive) return;
+    setEditingKnowledgeId(null);
+    setKnowledgeError('');
+    setNewKnowledge({
+      title: '',
+      category: 'Електрочастина',
+      desc: '',
+      content: '',
+      pdfName: '',
+      pdfDataUrl: '',
+    });
+    setIsKnowledgeModalOpen(true);
+  };
+
+  const openEditKnowledgeModal = (item) => {
+    if (!isAdminActive || !item) return;
+    setSelectedKnowledge(null);
+    setEditingKnowledgeId(item.id);
+    setKnowledgeError('');
+    setNewKnowledge({
+      title: item.title || '',
+      category: item.category || 'Електрочастина',
+      desc: item.desc || '',
+      content: item.content || '',
+      pdfName: item.pdfName || '',
+      pdfDataUrl: item.pdfDataUrl || '',
+    });
+    setIsKnowledgeModalOpen(true);
+  };
+
+  const handleDeleteKnowledge = (id) => {
+    if (!isAdminActive) return;
+    setKnowledgeBase((prev) => prev.filter((item) => item.id !== id));
+    if (selectedKnowledge?.id === id) setSelectedKnowledge(null);
+    pushLog('Видалив статтю бази знань');
   };
 
   const navItems = useMemo(() => {
@@ -1532,27 +1565,31 @@ export default function App() {
                 </p>
               </div>
               <div className="flex items-center gap-2 flex-wrap">
-                <button
-                  type="button"
-                  onClick={handleExportJson}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 shadow-sm"
-                >
-                  <Download className="w-3.5 h-3.5" /> Експорт JSON
-                </button>
-                <button
-                  type="button"
-                  onClick={() => importInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 shadow-sm"
-                >
-                  <Upload className="w-3.5 h-3.5" /> Імпорт JSON
-                </button>
-                <input
-                  ref={importInputRef}
-                  type="file"
-                  accept="application/json,.json"
-                  onChange={handleImportJson}
-                  className="hidden"
-                />
+                {isAdminActive && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={handleExportJson}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 shadow-sm"
+                    >
+                      <Download className="w-3.5 h-3.5" /> Експорт JSON
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => importInputRef.current?.click()}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 shadow-sm"
+                    >
+                      <Upload className="w-3.5 h-3.5" /> Імпорт JSON
+                    </button>
+                    <input
+                      ref={importInputRef}
+                      type="file"
+                      accept="application/json,.json"
+                      onChange={handleImportJson}
+                      className="hidden"
+                    />
+                  </>
+                )}
                 <button
                   onClick={() => setActiveTab('territories')}
                   className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-700 px-2 py-1.5"
@@ -1984,11 +2021,11 @@ export default function App() {
                   >
                     <span>{cat}</span>
                     <span
-                      className={`px-1.5 py-0.2 rounded-full text-[10px] ${
+                      className={`px-1.5 py-0.5 rounded-full text-[10px] ${
                         active ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
                       }`}
                     >
-                      {count}
+                      {Number(count) || 0}
                     </span>
                   </button>
                 );
