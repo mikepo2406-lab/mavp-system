@@ -534,6 +534,9 @@ export default function App() {
   const canViewKnowledge = Boolean(
     currentUser && ['admin', 'engineer', 'electrician'].includes(currentUser.role)
   );
+  const canViewEquipment = Boolean(
+    currentUser && ['admin', 'engineer', 'electrician'].includes(currentUser.role)
+  );
   const canManageReserve = isAdminActive;
   const canApproveTickets = Boolean(currentUser && (currentUser.role === 'admin' || isAdmin));
   const canApproveTicket = (tk) =>
@@ -824,7 +827,10 @@ export default function App() {
     if (activeTab === 'knowledge' && !canViewKnowledge) {
       setActiveTab('dashboard');
     }
-  }, [currentUser, activeTab, canViewReserve, canViewKnowledge]);
+    if (activeTab === 'equipment' && !canViewEquipment) {
+      setActiveTab('dashboard');
+    }
+  }, [currentUser, activeTab, canViewReserve, canViewKnowledge, canViewEquipment]);
 
   const visibleEquipment = useMemo(() => {
     if (selectedTerritory === 'Усі') return equipmentList;
@@ -1344,8 +1350,10 @@ export default function App() {
     const base = [
       { id: 'dashboard', label: 'Дашборд', icon: LayoutDashboard },
       { id: 'territories', label: 'Території', icon: MapPin },
-      { id: 'equipment', label: 'Обладнання', icon: Cpu },
     ];
+    if (canViewEquipment) {
+      base.push({ id: 'equipment', label: 'Обладнання', icon: Cpu });
+    }
     if (canViewReserve) {
       base.push({
         id: 'reserve',
@@ -1359,7 +1367,7 @@ export default function App() {
       base.push({ id: 'knowledge', label: 'База знань', icon: BookOpen });
     }
     return base;
-  }, [canViewReserve, visibleReserve, stats.openTickets, canViewKnowledge]);
+  }, [canViewEquipment, canViewReserve, visibleReserve, stats.openTickets, canViewKnowledge]);
 
   const priorityBadge = (priority) => {
     if (priority === 'Високий') return 'bg-rose-50 text-rose-700 border-rose-200';
