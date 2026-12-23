@@ -5,6 +5,7 @@ import {
   Cpu,
   ClipboardList,
   BookOpen,
+  Layers,
   Settings,
   Plus,
   Search,
@@ -31,6 +32,7 @@ import {
   Cloud,
   CloudOff,
   Clock,
+  ExternalLink,
 } from 'lucide-react';
 
 // Ключ локального сховища для fallback та предпросмотру
@@ -299,6 +301,55 @@ const KNOWLEDGE_BASE = [
   },
 ];
 
+const INITIAL_SCHEMATICS = [
+  {
+    id: 'sch-1',
+    title: 'Однолінійна схема РУ-10кВ та АВР 0.4 кВ',
+    code: 'СХ-ЕЛ-01',
+    category: 'Електрочастина',
+    location: 'Підстанція / РУ-10кВ',
+    revision: 'Ред. 3.2 (2026)',
+    url: '',
+    notes: 'Секції шин I та II, трансформатори Т-1 / Т-2, логіка АВР та уставки МСЗ.',
+  },
+  {
+    id: 'sch-2',
+    title: 'Схема підключення ПЧ-1 (Danfoss VLT FC 302)',
+    code: 'СХ-ЕЛ-04',
+    category: 'Електрочастина',
+    location: 'Цех №1',
+    revision: 'Ред. 1.5',
+    url: '',
+    notes: 'Силові клеми U/V/W, дискретний пуск, аналогове завдання 0–10В, RS-485.',
+  },
+  {
+    id: 'sch-3',
+    title: 'Функціональна схема КВПіА котла №2',
+    code: 'СХ-КВП-02',
+    category: 'КВПіА',
+    location: 'Котельня',
+    revision: 'Ред. 2.1',
+    url: '',
+    notes: 'Петлі 4–20 мА (PT-101, витратоміри), живлення 24В DC, сигнали аварії на ПЛК.',
+  },
+  {
+    id: 'sch-4',
+    title: 'Схема керування насосами Н-1..Н-3',
+    code: 'СХ-ЕЛ-07',
+    category: 'Електрочастина',
+    location: 'Насосна станція',
+    revision: 'Ред. 1.2',
+    url: '',
+    notes: 'Автоматична ротація насосів за тиском у колекторі, теплові реле.',
+  },
+];
+
+const INITIAL_SCHEME_FOLDERS = [
+  { id: 'fld-all-el', name: 'Однолінійні схеми' },
+  { id: 'fld-kvp', name: 'КВПіА та автоматика' },
+  { id: 'fld-motors', name: 'Приводи та насоси' },
+];
+
 const INITIAL_RESERVE_EQUIPMENT = [
   {
     id: 'res-1',
@@ -411,6 +462,16 @@ export default function App() {
   const [knowledgeBase, setKnowledgeBase] = useState(
     Array.isArray(saved?.knowledgeBase) ? saved.knowledgeBase : KNOWLEDGE_BASE
   );
+  const [schematics, setSchematics] = useState(
+    Array.isArray(saved?.schematics) && saved.schematics.length
+      ? saved.schematics
+      : INITIAL_SCHEMATICS
+  );
+  const [schemeFolders, setSchemeFolders] = useState(
+    Array.isArray(saved?.schemeFolders) && saved.schemeFolders.length
+      ? saved.schemeFolders
+      : INITIAL_SCHEME_FOLDERS
+  );
   const [cloudStatus, setCloudStatus] = useState(SUPABASE_ENABLED ? 'connecting' : 'offline');
 
   const isHydratingFromCloudRef = useRef(false);
@@ -441,6 +502,10 @@ export default function App() {
     if (Array.isArray(payload.reserveList)) setReserveList(payload.reserveList);
     if (Array.isArray(payload.tickets)) setTickets(payload.tickets);
     if (Array.isArray(payload.knowledgeBase)) setKnowledgeBase(payload.knowledgeBase);
+    if (Array.isArray(payload.schematics)) setSchematics(payload.schematics);
+    if (Array.isArray(payload.schemeFolders) && payload.schemeFolders.length) {
+      setSchemeFolders(payload.schemeFolders);
+    }
     setTimeout(() => {
       isHydratingFromCloudRef.current = false;
     }, 0);
@@ -481,6 +546,8 @@ export default function App() {
       reserveList,
       tickets,
       knowledgeBase,
+      schematics,
+      schemeFolders,
     };
 
     try {
@@ -514,11 +581,29 @@ export default function App() {
     reserveList,
     tickets,
     knowledgeBase,
+    schematics,
+    schemeFolders,
   ]);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState('Усі');
   const [selectedEquipment, setSelectedEquipment] = useState(null);
+
+  const [schemeSearch, setSchemeSearch] = useState('');
+  const [selectedSchemeFolder, setSelectedSchemeFolder] = useState('Усі');
+  const [newFolderName, setNewFolderName] = useState('');
+  const [selectedScheme, setSelectedScheme] = useState(null);
+  const [isSchemeModalOpen, setIsSchemeModalOpen] = useState(false);
+  const [newScheme, setNewScheme] = useState({
+    title: '',
+    code: '',
+    category: 'Електрочастина',
+    location: INITIAL_TERRITORIES[0].id,
+    folderId: INITIAL_SCHEME_FOLDERS[0].id,
+    revision: 'Ред. 1.0',
+    url: '',
+    notes: '',
+  });
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [newTicket, setNewTicket] = useState({
@@ -623,6 +708,22 @@ export default function App() {
     return reserveList.filter((item) => item.location === selectedTerritory);
   }, [reserveList, selectedTerritory]);
 
+  const filteredSchematics = useMemo(() => {
+    const q = schemeSearch.trim().toLowerCase();
+    return schematics.filter((s) => {
+      const matchesLoc = selectedTerritory === 'Усі' || s.location === selectedTerritory;
+      const matchesFolder =
+        selectedSchemeFolder === 'Усі' ||
+        (selectedSchemeFolder === 'none' ? !s.folderId : s.folderId === selectedSchemeFolder);
+      const matchesQ =
+        !q ||
+        s.title.toLowerCase().includes(q) ||
+        s.code.toLowerCase().includes(q) ||
+        s.notes.toLowerCase().includes(q);
+      return matchesLoc && matchesFolder && matchesQ;
+    });
+  }, [schematics, selectedTerritory, selectedSchemeFolder, schemeSearch]);
+
   const filteredEquipment = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
     return visibleEquipment.filter((eq) => {
@@ -656,6 +757,8 @@ export default function App() {
       reserveList,
       tickets,
       knowledgeBase,
+      schematics,
+      schemeFolders,
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -784,10 +887,12 @@ export default function App() {
     }
     setSelectedEquipment(null);
     setSelectedKnowledge(null);
+    setSelectedScheme(null);
     setIsModalOpen(false);
     setIsTerritoryModalOpen(false);
     setIsEquipmentModalOpen(false);
     setIsKnowledgeModalOpen(false);
+    setIsSchemeModalOpen(false);
     setIsReserveModalOpen(false);
     setEditingUserId(null);
     setIsAddUserOpen(false);
@@ -981,6 +1086,60 @@ export default function App() {
     setIsKnowledgeModalOpen(false);
   };
 
+  const handleCreateScheme = (e) => {
+    e.preventDefault();
+    if (!isAdminActive || !newScheme.title.trim()) return;
+    const created = {
+      id: `sch-${Date.now().toString().slice(-4)}`,
+      title: newScheme.title.trim(),
+      code:
+        newScheme.code.trim() ||
+        `СХ-${newScheme.category === 'КВПіА' ? 'КВП' : 'ЕЛ'}-${Math.floor(10 + Math.random() * 89)}`,
+      category: newScheme.category,
+      location: newScheme.location || territories[0]?.id || '',
+      folderId: newScheme.folderId || '',
+      revision: newScheme.revision.trim() || 'Ред. 1.0',
+      url: newScheme.url.trim(),
+      notes: newScheme.notes.trim() || 'Технічна схема об’єкта.',
+    };
+    setSchematics((prev) => [created, ...prev]);
+    appendActivity(currentUser, `Додав схему «${created.title}»`);
+    setNewScheme({
+      title: '',
+      code: '',
+      category: 'Електрочастина',
+      location: territories[0]?.id || '',
+      folderId: schemeFolders[0]?.id || '',
+      revision: 'Ред. 1.0',
+      url: '',
+      notes: '',
+    });
+    setIsSchemeModalOpen(false);
+  };
+
+  const handleCreateSchemeFolder = (e) => {
+    e.preventDefault();
+    if (!isAdminActive || !newFolderName.trim()) return;
+    const folder = {
+      id: `fld-${Date.now().toString().slice(-4)}`,
+      name: newFolderName.trim(),
+    };
+    setSchemeFolders((prev) => [...prev, folder]);
+    setSelectedSchemeFolder(folder.id);
+    setNewScheme((prev) => ({ ...prev, folderId: folder.id }));
+    appendActivity(currentUser, `Створив папку схем «${folder.name}»`);
+    setNewFolderName('');
+  };
+
+  const handleDeleteSchemeFolder = (folderId) => {
+    if (!isAdminActive) return;
+    setSchemeFolders((prev) => prev.filter((f) => f.id !== folderId));
+    setSchematics((prev) =>
+      prev.map((s) => (s.folderId === folderId ? { ...s, folderId: '' } : s))
+    );
+    if (selectedSchemeFolder === folderId) setSelectedSchemeFolder('Усі');
+  };
+
   const handleCreateReserveItem = (e) => {
     e.preventDefault();
     if (!isAdminActive || !newReserveItem.name.trim()) return;
@@ -1059,7 +1218,6 @@ export default function App() {
     const base = [
       { id: 'dashboard', label: 'Дашборд', icon: LayoutDashboard },
       { id: 'territories', label: 'Території', icon: MapPin },
-      { id: 'equipment', label: 'Обладнання', icon: Cpu },
     ];
     if (canViewReserve) {
       base.push({
@@ -1070,11 +1228,18 @@ export default function App() {
       });
     }
     base.push({ id: 'tickets', label: 'Заявки', icon: ClipboardList, badge: stats.openTickets });
+    base.push({ id: 'schemes', label: 'Схеми', icon: Layers, badge: filteredSchematics.length });
     if (canViewKnowledge) {
       base.push({ id: 'knowledge', label: 'База знань', icon: BookOpen });
     }
     return base;
-  }, [canViewReserve, visibleReserve, stats.openTickets, canViewKnowledge]);
+  }, [
+    canViewReserve,
+    visibleReserve,
+    stats.openTickets,
+    filteredSchematics.length,
+    canViewKnowledge,
+  ]);
 
   const priorityBadge = (priority) => {
     if (priority === 'Високий') return 'bg-rose-50 text-rose-700 border-rose-200';
@@ -1987,6 +2152,176 @@ export default function App() {
           </div>
         )}
 
+        {activeTab === 'schemes' && (
+          <div className="space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h2 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
+                  <Layers className="w-6 h-6 text-indigo-600" /> Схеми
+                </h2>
+                <p className="text-sm text-slate-500 mt-0.5">
+                  Однолінійні, принципові та функціональні схеми • Територія: <b>{selectedTerritory}</b>
+                </p>
+              </div>
+              {isAdminActive && (
+                <button
+                  onClick={() => {
+                    setNewScheme((prev) => ({
+                      ...prev,
+                      location:
+                        selectedTerritory !== 'Усі' ? selectedTerritory : territories[0]?.id || '',
+                      folderId:
+                        selectedSchemeFolder !== 'Усі' && selectedSchemeFolder !== 'none'
+                          ? selectedSchemeFolder
+                          : schemeFolders[0]?.id || '',
+                    }));
+                    setIsSchemeModalOpen(true);
+                  }}
+                  className="inline-flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold px-4 py-2.5 rounded-xl shadow-sm transition-colors"
+                >
+                  <Plus className="w-4 h-4" />
+                  Додати схему
+                </button>
+              )}
+            </div>
+
+            {isAdminActive && (
+              <form
+                onSubmit={handleCreateSchemeFolder}
+                className="bg-white p-3 rounded-2xl border border-slate-200 shadow-sm flex flex-col sm:flex-row gap-2"
+              >
+                <input
+                  type="text"
+                  placeholder="Назва нової папки (наприклад: Щити 0.4 кВ)..."
+                  value={newFolderName}
+                  onChange={(e) => setNewFolderName(e.target.value)}
+                  className="flex-1 px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                />
+                <button
+                  type="submit"
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-sm font-semibold rounded-xl bg-slate-900 hover:bg-slate-800 text-white"
+                >
+                  <Plus className="w-4 h-4" /> Створити папку
+                </button>
+              </form>
+            )}
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setSelectedSchemeFolder('Усі')}
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
+                  selectedSchemeFolder === 'Усі'
+                    ? 'bg-indigo-600 text-white border-indigo-600'
+                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                }`}
+              >
+                Усі папки ({schematics.length})
+              </button>
+              {schemeFolders.map((folder) => {
+                const count = schematics.filter((s) => s.folderId === folder.id).length;
+                const active = selectedSchemeFolder === folder.id;
+                return (
+                  <div
+                    key={folder.id}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
+                      active
+                        ? 'bg-indigo-50 text-indigo-700 border-indigo-300'
+                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    <button type="button" onClick={() => setSelectedSchemeFolder(folder.id)}>
+                      {folder.name} ({count})
+                    </button>
+                    {isAdminActive && (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteSchemeFolder(folder.id)}
+                        className="text-slate-400 hover:text-rose-600"
+                        title="Видалити папку"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+              <button
+                type="button"
+                onClick={() => setSelectedSchemeFolder('none')}
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
+                  selectedSchemeFolder === 'none'
+                    ? 'bg-indigo-600 text-white border-indigo-600'
+                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                }`}
+              >
+                Без папки ({schematics.filter((s) => !s.folderId).length})
+              </button>
+            </div>
+
+            <div className="bg-white p-3 rounded-2xl border border-slate-200 shadow-sm flex flex-col sm:flex-row gap-3">
+              <div className="relative flex-1">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  placeholder="Пошук за шифром, назвою або приміткою..."
+                  value={schemeSearch}
+                  onChange={(e) => setSchemeSearch(e.target.value)}
+                  className="w-full pl-9 pr-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                />
+              </div>
+              <select
+                value={selectedTerritory}
+                onChange={(e) => setSelectedTerritory(e.target.value)}
+                className="px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              >
+                <option value="Усі">Усі території</option>
+                {territories.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {filteredSchematics.map((sch) => {
+                const folderName =
+                  schemeFolders.find((f) => f.id === sch.folderId)?.name || 'Без папки';
+                return (
+                  <button
+                    key={sch.id}
+                    onClick={() => setSelectedScheme(sch)}
+                    className="text-left bg-white rounded-2xl p-5 border border-slate-200 hover:border-indigo-300 shadow-sm hover:shadow-md transition-all"
+                  >
+                    <div className="flex items-start justify-between gap-2 mb-2">
+                      <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
+                        {sch.code}
+                      </span>
+                      <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600">
+                        {folderName}
+                      </span>
+                    </div>
+                    <h3 className="font-bold text-slate-900 text-base">{sch.title}</h3>
+                    <p className="text-xs text-slate-500 mt-1 line-clamp-2">{sch.notes}</p>
+                    <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+                      <span className="inline-flex items-center gap-1 font-medium text-slate-600">
+                        <MapPin className="w-3 h-3" /> {sch.location}
+                      </span>
+                      <span>{sch.revision}</span>
+                    </div>
+                  </button>
+                );
+              })}
+              {filteredSchematics.length === 0 && (
+                <div className="md:col-span-2 bg-white rounded-2xl p-8 text-center text-sm text-slate-500 border border-slate-200">
+                  Схем за заданими фільтрами не знайдено.
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
         {activeTab === 'knowledge' && canViewKnowledge && (
           <div className="space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -2047,6 +2382,209 @@ export default function App() {
           );
         })}
       </nav>
+
+      {/* Модалка перегляду схеми */}
+      {selectedScheme && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-2xl w-full shadow-xl border border-slate-200 overflow-hidden max-h-[90vh] flex flex-col">
+            <div className="p-5 border-b border-slate-100 flex items-start justify-between gap-2">
+              <div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
+                    {selectedScheme.code}
+                  </span>
+                  <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600">
+                    {selectedScheme.category} • {selectedScheme.location}
+                  </span>
+                </div>
+                <h3 className="text-lg font-bold text-slate-900 mt-1.5">{selectedScheme.title}</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedScheme(null)}
+                className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-5 space-y-4 overflow-y-auto text-sm text-slate-700">
+              <p className="text-slate-600">{selectedScheme.notes}</p>
+              <p className="text-xs text-slate-400">Редакція: {selectedScheme.revision}</p>
+
+              {selectedScheme.url ? (
+                <div className="space-y-2">
+                  <div className="rounded-xl overflow-hidden border border-slate-200 bg-slate-50">
+                    <img
+                      src={selectedScheme.url}
+                      alt={selectedScheme.title}
+                      className="w-full max-h-[420px] object-contain"
+                    />
+                  </div>
+                  <a
+                    href={selectedScheme.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 hover:underline"
+                  >
+                    Відкрити оригінал у новій вкладці <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                </div>
+              ) : (
+                <div className="p-6 rounded-xl border border-dashed border-slate-300 bg-slate-50 text-center text-xs text-slate-500">
+                  Посилання на файл/зображення схеми ще не додано. У режимі адміна натисніть{' '}
+                  <b>«Додати схему»</b> та вкажіть URL.
+                </div>
+              )}
+            </div>
+            <div className="p-4 bg-slate-50 border-t border-slate-100 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setSelectedScheme(null)}
+                className="px-4 py-2 text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl"
+              >
+                Закрити
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Модалка додавання схеми */}
+      {isSchemeModalOpen && isAdminActive && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <form
+            onSubmit={handleCreateScheme}
+            className="bg-white rounded-2xl max-w-md w-full shadow-xl border border-slate-200 overflow-hidden"
+          >
+            <div className="p-5 border-b border-slate-100 flex items-center justify-between">
+              <h3 className="font-bold text-slate-900 flex items-center gap-2">
+                <Layers className="w-5 h-5 text-indigo-600" /> Нова схема
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsSchemeModalOpen(false)}
+                className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-5 space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Назва *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Наприклад: Однолінійна схема ВРП-1"
+                  value={newScheme.title}
+                  onChange={(e) => setNewScheme({ ...newScheme, title: e.target.value })}
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">Шифр</label>
+                  <input
+                    type="text"
+                    placeholder="СХ-ЕЛ-08"
+                    value={newScheme.code}
+                    onChange={(e) => setNewScheme({ ...newScheme, code: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">Редакція</label>
+                  <input
+                    type="text"
+                    placeholder="Ред. 1.0"
+                    value={newScheme.revision}
+                    onChange={(e) => setNewScheme({ ...newScheme, revision: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">Напрям</label>
+                  <select
+                    value={newScheme.category}
+                    onChange={(e) => setNewScheme({ ...newScheme, category: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white"
+                  >
+                    <option value="Електрочастина">Електрочастина</option>
+                    <option value="КВПіА">КВПіА</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">Територія</label>
+                  <select
+                    value={newScheme.location}
+                    onChange={(e) => setNewScheme({ ...newScheme, location: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white"
+                  >
+                    {territories.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Папка</label>
+                <select
+                  value={newScheme.folderId}
+                  onChange={(e) => setNewScheme({ ...newScheme, folderId: e.target.value })}
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white"
+                >
+                  <option value="">Без папки</option>
+                  {schemeFolders.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Посилання на зображення / PDF
+                </label>
+                <input
+                  type="url"
+                  placeholder="https://..."
+                  value={newScheme.url}
+                  onChange={(e) => setNewScheme({ ...newScheme, url: e.target.value })}
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Примітка</label>
+                <textarea
+                  rows={2}
+                  placeholder="Короткий опис схеми..."
+                  value={newScheme.notes}
+                  onChange={(e) => setNewScheme({ ...newScheme, notes: e.target.value })}
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
+                />
+              </div>
+            </div>
+            <div className="p-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setIsSchemeModalOpen(false)}
+                className="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-200/70 rounded-xl"
+              >
+                Скасувати
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-2 text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-sm"
+              >
+                Зберегти схему
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {/* Модалка картки обладнання */}
       {selectedEquipment && (
