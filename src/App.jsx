@@ -30,6 +30,7 @@ import {
   Upload,
   Cloud,
   CloudOff,
+  Clock,
 } from 'lucide-react';
 
 // Ключ локального сховища для fallback та предпросмотру
@@ -92,7 +93,6 @@ async function saveCloudState(data) {
   return res.ok;
 }
 
-// Початковий довідник територій
 const INITIAL_TERRITORIES = [
   {
     id: 'Цех №1',
@@ -126,7 +126,6 @@ const INITIAL_TERRITORIES = [
   },
 ];
 
-// Початковий реєстр обладнання
 const INITIAL_EQUIPMENT = [
   {
     id: 'eq-1',
@@ -234,7 +233,6 @@ const INITIAL_EQUIPMENT = [
   },
 ];
 
-// Початковий журнал заявок
 const INITIAL_TICKETS = [
   {
     id: 'TK-101',
@@ -274,7 +272,6 @@ const INITIAL_TICKETS = [
   },
 ];
 
-// База знань / документація
 const KNOWLEDGE_BASE = [
   {
     id: 'kb-1',
@@ -302,7 +299,6 @@ const KNOWLEDGE_BASE = [
   },
 ];
 
-// Початкова база резервного обладнання
 const INITIAL_RESERVE_EQUIPMENT = [
   {
     id: 'res-1',
@@ -339,7 +335,6 @@ const INITIAL_RESERVE_EQUIPMENT = [
   },
 ];
 
-// Демо-акаунти для авторизації
 const DEMO_USERS = [
   {
     id: 'u-admin',
@@ -378,14 +373,24 @@ const getRoleLabel = (role) => {
   return 'Заявник (подача заявок)';
 };
 
+const formatNow = () => {
+  const now = new Date();
+  return `${now.toLocaleDateString('uk-UA')} ${now.toLocaleTimeString('uk-UA', {
+    hour: '2-digit',
+    minute: '2-digit',
+  })}`;
+};
+
 export default function App() {
   const saved = useMemo(() => loadSavedState(), []);
 
   const [activeTab, setActiveTab] = useState('dashboard');
-  // Обов'язковий вхід при першому запуску: початковий користувач null
   const [currentUser, setCurrentUser] = useState(null);
   const [users, setUsers] = useState(
     Array.isArray(saved?.users) && saved.users.length ? saved.users : DEMO_USERS
+  );
+  const [activityLog, setActivityLog] = useState(
+    Array.isArray(saved?.activityLog) ? saved.activityLog : []
   );
   const [isAdmin, setIsAdmin] = useState(false);
   const [selectedTerritory, setSelectedTerritory] = useState(saved?.selectedTerritory || 'Усі');
@@ -411,10 +416,24 @@ export default function App() {
   const isHydratingFromCloudRef = useRef(false);
   const hasLoadedCloudRef = useRef(false);
 
+  const appendActivity = (user, action) => {
+    if (!user) return;
+    const entry = {
+      id: `act-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      userId: user.id,
+      userName: user.name,
+      role: user.role,
+      action,
+      timestamp: formatNow(),
+    };
+    setActivityLog((prev) => [entry, ...prev].slice(0, 100));
+  };
+
   const applySharedPayload = (payload) => {
     if (!payload || typeof payload !== 'object') return;
     isHydratingFromCloudRef.current = true;
     if (Array.isArray(payload.users) && payload.users.length) setUsers(payload.users);
+    if (Array.isArray(payload.activityLog)) setActivityLog(payload.activityLog);
     if (Array.isArray(payload.territories) && payload.territories.length) {
       setTerritories(payload.territories);
     }
@@ -427,7 +446,6 @@ export default function App() {
     }, 0);
   };
 
-  // Початкове завантаження та періодична синхронізація з Supabase (кожні 5 секунд)
   useEffect(() => {
     if (!SUPABASE_ENABLED) return;
     let active = true;
@@ -454,10 +472,10 @@ export default function App() {
     };
   }, []);
 
-  // Локальне збереження + відправка змін у Supabase
   useEffect(() => {
     const payload = {
       users,
+      activityLog,
       territories,
       equipmentList,
       reserveList,
@@ -487,14 +505,21 @@ export default function App() {
     }, 400);
 
     return () => clearTimeout(timeout);
-  }, [selectedTerritory, users, territories, equipmentList, reserveList, tickets, knowledgeBase]);
+  }, [
+    selectedTerritory,
+    users,
+    activityLog,
+    territories,
+    equipmentList,
+    reserveList,
+    tickets,
+    knowledgeBase,
+  ]);
 
-  // Фільтри Реєстру обладнання
   const [searchQuery, setSearchQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState('Усі');
   const [selectedEquipment, setSelectedEquipment] = useState(null);
 
-  // Модальне вікно нової заявки
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [newTicket, setNewTicket] = useState({
     equipmentId: INITIAL_EQUIPMENT[0].id,
@@ -503,11 +528,9 @@ export default function App() {
     assignee: 'Іванов О.',
   });
 
-  // Модальне вікно нової території (Адмін)
   const [isTerritoryModalOpen, setIsTerritoryModalOpen] = useState(false);
   const [newTerritory, setNewTerritory] = useState({ name: '', code: '', description: '' });
 
-  // Модальне вікно нового обладнання (Адмін)
   const [isEquipmentModalOpen, setIsEquipmentModalOpen] = useState(false);
   const [newEquipment, setNewEquipment] = useState({
     name: '',
@@ -518,14 +541,12 @@ export default function App() {
     status: 'В роботі',
   });
 
-  // Модальне вікно авторизації
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [authUserId, setAuthUserId] = useState(DEMO_USERS[0].id);
   const [authPin, setAuthPin] = useState('');
   const [authError, setAuthError] = useState('');
   const [authNotice, setAuthNotice] = useState('');
 
-  // База знань
   const [selectedKnowledge, setSelectedKnowledge] = useState(null);
   const [isKnowledgeModalOpen, setIsKnowledgeModalOpen] = useState(false);
   const [newKnowledge, setNewKnowledge] = useState({
@@ -535,7 +556,6 @@ export default function App() {
     content: '',
   });
 
-  // Керування користувачами (тільки під адміном)
   const [isAddUserOpen, setIsAddUserOpen] = useState(false);
   const [newUserName, setNewUserName] = useState('');
   const [newUserRole, setNewUserRole] = useState('requester');
@@ -546,7 +566,6 @@ export default function App() {
   const [editUserRole, setEditUserRole] = useState('requester');
   const [editUserPin, setEditUserPin] = useState('');
 
-  // Резерв
   const [isReserveModalOpen, setIsReserveModalOpen] = useState(false);
   const [newReserveItem, setNewReserveItem] = useState({
     name: '',
@@ -572,7 +591,6 @@ export default function App() {
   const canManageReserve = isAdminActive;
   const canApproveTickets = Boolean(currentUser && (currentUser.role === 'admin' || isAdmin));
 
-  // Захист від "білого екрана" при зміні ролі/виході: повертаємо на доступну вкладку
   useEffect(() => {
     if (!currentUser) {
       setIsAdmin(false);
@@ -632,6 +650,7 @@ export default function App() {
     const payload = {
       exportedAt: new Date().toISOString(),
       users,
+      activityLog,
       territories,
       equipmentList,
       reserveList,
@@ -707,6 +726,7 @@ export default function App() {
       createdAt: new Date().toLocaleDateString('uk-UA'),
     };
     setTickets((prev) => [created, ...prev]);
+    appendActivity(currentUser, `Створив заявку ${created.id}`);
     setIsModalOpen(false);
     setActiveTab('tickets');
   };
@@ -724,6 +744,7 @@ export default function App() {
           : tk
       )
     );
+    appendActivity(currentUser, `Змінив статус ${ticketId} на «${nextStatus}»`);
   };
 
   const handleApproveTicket = (ticketId) => {
@@ -735,6 +756,7 @@ export default function App() {
           : tk
       )
     );
+    appendActivity(currentUser, `Підтвердив заявку ${ticketId}`);
   };
 
   const handleLogin = (e) => {
@@ -747,6 +769,7 @@ export default function App() {
     }
     setCurrentUser(user);
     setIsAdmin(user.role === 'admin');
+    appendActivity(user, 'Вхід у систему');
     setAuthPin('');
     setAuthError('');
     setAuthNotice('');
@@ -756,6 +779,9 @@ export default function App() {
   };
 
   const handleLogout = () => {
+    if (currentUser) {
+      appendActivity(currentUser, 'Вихід із системи');
+    }
     setSelectedEquipment(null);
     setSelectedKnowledge(null);
     setIsModalOpen(false);
@@ -791,6 +817,7 @@ export default function App() {
       pin: trimmedPin,
     };
     setUsers((prev) => [...prev, createdUser]);
+    appendActivity(currentUser, `Додав користувача «${createdUser.name}»`);
     setAuthUserId(createdUser.id);
     setNewUserName('');
     setNewUserPin('');
@@ -841,6 +868,7 @@ export default function App() {
       );
       if (editUserRole !== 'admin') setIsAdmin(false);
     }
+    appendActivity(currentUser, `Оновив акаунт «${trimmedName}»`);
     setEditingUserId(null);
     setAuthError('');
     setAuthNotice(`Дані користувача «${trimmedName}» оновлено.`);
@@ -861,6 +889,7 @@ export default function App() {
     }
     const remaining = users.filter((u) => u.id !== userId);
     setUsers(remaining);
+    appendActivity(currentUser, `Видалив користувача «${target.name}»`);
     if (authUserId === userId) setAuthUserId(remaining[0].id);
     if (editingUserId === userId) setEditingUserId(null);
     if (currentUser?.id === userId) {
@@ -1059,7 +1088,6 @@ export default function App() {
     return 'bg-amber-50 text-amber-700 border-amber-200';
   };
 
-  // Екран обов'язкового входу при першому відкритті або після виходу
   if (!currentUser) {
     return (
       <div className="min-h-screen bg-slate-50 text-slate-900 flex items-center justify-center p-4">
@@ -1152,7 +1180,6 @@ export default function App() {
             </div>
           </div>
 
-          {/* Індикатор статусу Supabase */}
           <div
             className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-medium flex items-center gap-1.5 ${
               SUPABASE_ENABLED && cloudStatus === 'synced'
@@ -1174,7 +1201,6 @@ export default function App() {
             </span>
           </div>
 
-          {/* Глобальний перемикач території */}
           <div className="bg-slate-50 p-3 rounded-xl border border-slate-200/80 space-y-1.5">
             <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
               <MapPin className="w-3.5 h-3.5 text-indigo-600" /> Територія
@@ -1193,7 +1219,6 @@ export default function App() {
             </select>
           </div>
 
-          {/* Навігація */}
           <nav className="space-y-1">
             {navItems.map((item) => {
               const Icon = item.icon;
@@ -1223,7 +1248,6 @@ export default function App() {
           </nav>
         </div>
 
-        {/* Блок авторизації та дій */}
         <div className="space-y-2.5 pt-4 border-t border-slate-100">
           <div className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-xl bg-slate-50 border border-slate-200/80">
             <div className="min-w-0">
@@ -1515,6 +1539,39 @@ export default function App() {
                 )}
               </div>
             </div>
+
+            {isAdminActive && (
+              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                <div className="p-4 border-b border-slate-100 flex items-center justify-between">
+                  <h3 className="font-bold text-slate-900 flex items-center gap-2">
+                    <Clock className="w-4 h-4 text-indigo-600" /> Журнал відвідувань та дій
+                  </h3>
+                  <span className="text-xs text-slate-400">{activityLog.length} записів</span>
+                </div>
+                <div className="divide-y divide-slate-100 max-h-64 overflow-y-auto">
+                  {activityLog.length === 0 ? (
+                    <p className="p-5 text-sm text-slate-500 text-center">
+                      Поки що немає записів про входи або дії.
+                    </p>
+                  ) : (
+                    activityLog.slice(0, 15).map((entry) => (
+                      <div
+                        key={entry.id}
+                        className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <span className="font-semibold text-slate-800">{entry.userName}</span>{' '}
+                          <span className="text-slate-500">— {entry.action}</span>
+                        </div>
+                        <span className="text-[11px] text-slate-400 shrink-0">
+                          {entry.timestamp}
+                        </span>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            )}
           </div>
         )}
 
