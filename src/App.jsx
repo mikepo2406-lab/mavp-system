@@ -1315,12 +1315,36 @@ export default function App() {
 
       {/* Мобільна шапка */}
       <header className="md:hidden sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-slate-200 px-4 py-3 space-y-2.5">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-600 to-emerald-600 flex items-center justify-center text-white">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-600 to-emerald-600 flex items-center justify-center text-white shrink-0">
               <Settings className="w-4 h-4" />
             </div>
-            <span className="font-bold text-slate-900 text-sm">M&AVP</span>
+            <div className="min-w-0">
+              <span className="font-bold text-slate-900 text-sm block leading-tight">M&AVP</span>
+              <span
+                className={`inline-flex items-center gap-1 text-[10px] font-medium ${
+                  SUPABASE_ENABLED && cloudStatus === 'synced'
+                    ? 'text-emerald-600'
+                    : SUPABASE_ENABLED && cloudStatus === 'error'
+                    ? 'text-rose-600'
+                    : 'text-slate-400'
+                }`}
+              >
+                {SUPABASE_ENABLED ? (
+                  <Cloud className="w-3 h-3" />
+                ) : (
+                  <CloudOff className="w-3 h-3" />
+                )}
+                {SUPABASE_ENABLED
+                  ? cloudStatus === 'synced'
+                    ? 'БД: ОК'
+                    : cloudStatus === 'error'
+                    ? 'БД: помилка'
+                    : 'БД: ...'
+                  : 'Локально'}
+              </span>
+            </div>
           </div>
           <div className="flex items-center gap-1.5">
             <button
