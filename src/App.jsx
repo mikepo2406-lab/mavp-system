@@ -453,6 +453,14 @@ const DEMO_USERS = [
     territoryId: 'Котельня',
   },
   {
+    id: 'u-kvpia',
+    name: 'Мельник А. (Слюсар КВПіА)',
+    role: 'kvpia',
+    roleLabel: 'Слюсар КВПіА (заявки, база знань, резерв)',
+    pin: '4444',
+    territoryId: 'Котельня',
+  },
+  {
     id: 'u-electrician',
     name: 'Петренко В. (Електромонтер)',
     role: 'electrician',
@@ -473,6 +481,7 @@ const DEMO_USERS = [
 const getRoleLabel = (role) => {
   if (role === 'admin') return 'Адміністратор / Підтверджувач';
   if (role === 'engineer') return 'Інженер (заявки, база знань, резерв)';
+  if (role === 'kvpia') return 'Слюсар КВПіА (заявки, база знань, резерв)';
   if (role === 'electrician') return 'Електромонтер (заявки, база знань, резерв)';
   return 'Заявник (подача заявок)';
 };
@@ -678,10 +687,10 @@ export default function App() {
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [newTicket, setNewTicket] = useState({
-    equipmentId: INITIAL_EQUIPMENT[0].id,
+    equipmentName: '',
     description: '',
     priority: 'Середній',
-    assignee: 'Іванов О.',
+    assignee: '',
   });
 
   const [isTerritoryModalOpen, setIsTerritoryModalOpen] = useState(false);
@@ -754,13 +763,19 @@ export default function App() {
   const canViewTerritories = Boolean(currentUser && currentUser.role === 'admin');
   const canViewSchemes = Boolean(currentUser && currentUser.role !== 'requester');
   const canViewReserve = Boolean(
-    currentUser && ['admin', 'engineer', 'electrician'].includes(currentUser.role)
+    currentUser && ['admin', 'engineer', 'kvpia', 'electrician'].includes(currentUser.role)
   );
   const canViewKnowledge = Boolean(
-    currentUser && ['admin', 'engineer', 'electrician'].includes(currentUser.role)
+    currentUser && ['admin', 'engineer', 'kvpia', 'electrician'].includes(currentUser.role)
   );
   const canManageReserve = isAdminActive;
-  const canApproveTickets = Boolean(currentUser && (currentUser.role === 'admin' || isAdmin));
+  const canApproveTickets = Boolean(
+    currentUser && (currentUser.role === 'admin' || currentUser.role === 'engineer' || isAdmin)
+  );
+  const [approvingTicketId, setApprovingTicketId] = useState(null);
+  const [approveType, setApproveType] = useState('Електромонтер');
+  const [approveAssignee, setApproveAssignee] = useState('');
+  const [approveError, setApproveError] = useState('');
 
   useEffect(() => {
     if (!currentUser) {
@@ -887,14 +902,17 @@ export default function App() {
     const criticalTickets = visibleTickets.filter(
       (tk) => tk.priority === 'Високий' && tk.status !== 'Виконано'
     ).length;
-    const electroCount = visibleEquipment.filter((eq) => eq.type === 'Електрочастина').length;
-    const kvpCount = visibleEquipment.filter((eq) => eq.type === 'КВПіА').length;
-    return { openTickets, criticalTickets, electroCount, kvpCount };
-  }, [visibleTickets, visibleEquipment]);
+    const mediumTickets = visibleTickets.filter(
+      (tk) => tk.priority === 'Середній' && tk.status !== 'Виконано'
+    ).length;
+    const lowTickets = visibleTickets.filter(
+      (tk) => tk.priority === 'Низький' && tk.status !== 'Виконано'
+    ).length;
+    return { openTickets, criticalTickets, mediumTickets, lowTickets };
+  }, [visibleTickets]);
 
   const handleExportJson = () => {
     const payload = {
-      exportedAt: new Date().toISOString(),
       users,
       activityLog,
       territories,
@@ -943,30 +961,30 @@ export default function App() {
       openAuthForSwitch('Увійдіть у свій обліковий запис, щоб подати заявку.');
       return;
     }
-    const defaultEq = eqId || visibleEquipment[0]?.id || equipmentList[0]?.id || '';
-    const parts = (currentUser.name || '').split(' ');
+    const foundEq = eqId ? equipmentList.find((item) => item.id === eqId) : null;
     setNewTicket({
-      equipmentId: defaultEq,
+      equipmentName: foundEq ? foundEq.name : '',
       description: '',
       priority: 'Середній',
-      assignee: `${parts[0] || ''} ${parts[1] || ''}`.trim() || currentUser.name,
+      assignee: '',
     });
     setIsModalOpen(true);
   };
 
   const handleCreateTicket = (e) => {
     e.preventDefault();
-    if (!currentUser || !newTicket.description.trim()) return;
-    const eq = equipmentList.find((item) => item.id === newTicket.equipmentId) || equipmentList[0];
+    if (!currentUser || !newTicket.equipmentName.trim() || !newTicket.description.trim()) return;
     const fallbackLoc = isTerritoryLockedUser
       ? userTerritoryId
+      : effectiveTerritory !== 'Усі' && !isReserveOnlyTerritory(effectiveTerritory, territories)
+      ? effectiveTerritory
       : operationalTerritories[0]?.id || '';
     const created = {
       id: `TK-${Math.floor(104 + Math.random() * 890)}`,
-      equipmentId: eq ? eq.id : '',
-      equipmentName: eq ? eq.name : 'Не вказано',
-      location: eq ? eq.location : fallbackLoc,
-      type: eq ? eq.type : 'Електрочастина',
+      equipmentId: '',
+      equipmentName: newTicket.equipmentName.trim(),
+      location: fallbackLoc,
+      type: 'Електрочастина',
       description: newTicket.description.trim(),
       priority: newTicket.priority,
       status: 'Нова',
@@ -999,14 +1017,47 @@ export default function App() {
 
   const handleApproveTicket = (ticketId) => {
     if (!canApproveTickets) return;
+    const target = tickets.find((tk) => tk.id === ticketId);
+    if (!target) return;
+    setApprovingTicketId(ticketId);
+    setApproveType(
+      target.type === 'Слюсар КВПіА' || target.type === 'КВПіА'
+        ? 'Слюсар КВПіА'
+        : target.type === 'Інженер'
+        ? 'Інженер'
+        : 'Електромонтер'
+    );
+    setApproveAssignee(target.assignee || '');
+    setApproveError('');
+  };
+
+  const handleConfirmApproveTicket = (e) => {
+    e.preventDefault();
+    if (!canApproveTickets || !approvingTicketId) return;
+    if (!approveAssignee.trim()) {
+      setApproveError('Оберіть виконавця.');
+      return;
+    }
     setTickets((prev) =>
       prev.map((tk) =>
-        tk.id === ticketId
-          ? { ...tk, status: 'В роботі', approvedBy: currentUser?.name || 'Адмін' }
+        tk.id === approvingTicketId
+          ? {
+              ...tk,
+              type: approveType,
+              assignee: approveAssignee.trim(),
+              status: 'В роботі',
+              approvedBy: currentUser?.name || 'Інженер / Адмін',
+            }
           : tk
       )
     );
-    appendActivity(currentUser, `Підтвердив заявку ${ticketId}`);
+    appendActivity(
+      currentUser,
+      `Підтвердив заявку ${approvingTicketId} (${approveType}) та призначив: ${approveAssignee.trim()}`
+    );
+    setApprovingTicketId(null);
+    setApproveAssignee('');
+    setApproveError('');
   };
 
   const handleLogin = (e) => {
@@ -1873,18 +1924,18 @@ export default function App() {
 
               <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-medium text-slate-500">Електрочастина</span>
-                  <Zap className="w-4 h-4 text-amber-500" />
+                  <span className="text-xs font-medium text-slate-500">Середній рівень</span>
+                  <AlertTriangle className="w-4 h-4 text-amber-500" />
                 </div>
-                <p className="text-2xl font-bold text-slate-900">{stats.electroCount}</p>
+                <p className="text-2xl font-bold text-amber-600">{stats.mediumTickets}</p>
               </div>
 
               <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-medium text-slate-500">Прилади КВПіА</span>
-                  <Gauge className="w-4 h-4 text-emerald-600" />
+                  <span className="text-xs font-medium text-slate-500">Низький рівень</span>
+                  <ClipboardList className="w-4 h-4 text-emerald-600" />
                 </div>
-                <p className="text-2xl font-bold text-slate-900">{stats.kvpCount}</p>
+                <p className="text-2xl font-bold text-emerald-600">{stats.lowTickets}</p>
               </div>
             </div>
 
@@ -2268,7 +2319,10 @@ export default function App() {
                     </div>
                     <p className="text-sm text-slate-600">{tk.description}</p>
                     <p className="text-xs text-slate-400">
-                      Відповідальний: {tk.assignee} • Створено: {tk.createdAt}
+                      Створив: <b className="text-slate-600">{tk.author || 'Не вказано'}</b> • Контур:{' '}
+                      <b className="text-slate-600">{tk.type || 'Не визначено'}</b> • Виконавець:{' '}
+                      <b className="text-slate-600">{tk.assignee || 'Не призначено'}</b> • Створено:{' '}
+                      {tk.createdAt}
                       {tk.approvedBy ? ` • Підтвердив: ${tk.approvedBy}` : ''}
                     </p>
                   </div>
@@ -2857,24 +2911,16 @@ export default function App() {
             <div className="p-5 space-y-4">
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  Обладнання
+                  Обладнання *
                 </label>
-                <select
-                  value={newTicket.equipmentId}
-                  onChange={(e) => setNewTicket({ ...newTicket, equipmentId: e.target.value })}
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white"
-                >
-                  {equipmentList
-                    .filter(
-                      (eq) =>
-                        !isTerritoryLockedUser || eq.location === userTerritoryId
-                    )
-                    .map((eq) => (
-                      <option key={eq.id} value={eq.id}>
-                        {eq.invNumber} — {eq.name} ({eq.location})
-                      </option>
-                    ))}
-                </select>
+                <input
+                  type="text"
+                  required
+                  placeholder="Введіть назву обладнання вручну..."
+                  value={newTicket.equipmentName}
+                  onChange={(e) => setNewTicket({ ...newTicket, equipmentName: e.target.value })}
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                />
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">
@@ -2910,6 +2956,7 @@ export default function App() {
                   </label>
                   <input
                     type="text"
+                    placeholder="Не призначено"
                     value={newTicket.assignee}
                     onChange={(e) => setNewTicket({ ...newTicket, assignee: e.target.value })}
                     className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
@@ -2930,6 +2977,105 @@ export default function App() {
                 className="px-4 py-2 text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-sm"
               >
                 Зберегти заявку
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Модалка підтвердження заявки та призначення виконавця */}
+      {approvingTicketId && canApproveTickets && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <form
+            onSubmit={handleConfirmApproveTicket}
+            className="bg-white rounded-2xl max-w-md w-full shadow-xl border border-slate-200 overflow-hidden"
+          >
+            <div className="p-5 border-b border-slate-100 flex items-center justify-between">
+              <h3 className="font-bold text-slate-900 flex items-center gap-2">
+                <UserCheck className="w-5 h-5 text-emerald-600" /> Підтвердити заявку{' '}
+                {approvingTicketId}
+              </h3>
+              <button
+                type="button"
+                onClick={() => {
+                  setApprovingTicketId(null);
+                  setApproveError('');
+                }}
+                className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-5 space-y-4">
+              {approveError && (
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-700">
+                  {approveError}
+                </div>
+              )}
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Напрям / роль виконавця *
+                </label>
+                <select
+                  value={approveType}
+                  onChange={(e) => {
+                    setApproveType(e.target.value);
+                    setApproveAssignee('');
+                  }}
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white"
+                >
+                  <option value="Слюсар КВПіА">Слюсар КВПіА</option>
+                  <option value="Електромонтер">Електромонтер</option>
+                  <option value="Інженер">Інженер</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  {approveType} *
+                </label>
+                <select
+                  value={approveAssignee}
+                  onChange={(e) => {
+                    setApproveAssignee(e.target.value);
+                    setApproveError('');
+                  }}
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white"
+                >
+                  <option value="">Оберіть виконавця...</option>
+                  {users
+                    .filter((u) => {
+                      if (approveType === 'Слюсар КВПіА') {
+                        return u.role === 'kvpia' || u.role === 'admin';
+                      }
+                      if (approveType === 'Електромонтер') {
+                        return u.role === 'electrician' || u.role === 'admin';
+                      }
+                      return u.role === 'engineer' || u.role === 'admin';
+                    })
+                    .map((u) => (
+                      <option key={u.id} value={u.name}>
+                        {u.name}
+                      </option>
+                    ))}
+                </select>
+              </div>
+            </div>
+            <div className="p-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setApprovingTicketId(null);
+                  setApproveError('');
+                }}
+                className="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-200/70 rounded-xl"
+              >
+                Скасувати
+              </button>
+              <button
+                type="submit"
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl shadow-sm"
+              >
+                <UserCheck className="w-4 h-4" /> Підтвердити та призначити
               </button>
             </div>
           </form>
@@ -2963,10 +3109,10 @@ export default function App() {
                 <input
                   type="text"
                   required
-                  placeholder="Наприклад: Цех №2 (Фасування)"
+                  placeholder="Наприклад: Цех №2"
                   value={newTerritory.name}
                   onChange={(e) => setNewTerritory({ ...newTerritory, name: e.target.value })}
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                 />
               </div>
               <div>
@@ -3492,6 +3638,7 @@ export default function App() {
                               >
                                 <option value="requester">Заявник</option>
                                 <option value="engineer">Інженер</option>
+                                <option value="kvpia">Слюсар КВПіА</option>
                                 <option value="electrician">Електромонтер</option>
                                 <option value="admin">Адміністратор</option>
                               </select>
@@ -3597,6 +3744,7 @@ export default function App() {
                     >
                       <option value="requester">Заявник (подача заявок)</option>
                       <option value="engineer">Інженер (заявки, база знань, резерв)</option>
+                      <option value="kvpia">Слюсар КВПіА (заявки, база знань, резерв)</option>
                       <option value="electrician">Електромонтер (заявки, база знань, резерв)</option>
                       <option value="admin">Адміністратор / Підтверджувач</option>
                     </select>
